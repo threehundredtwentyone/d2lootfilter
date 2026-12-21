@@ -39,7 +39,7 @@ See what rules in your config caused the item to be shown. Set background colors
 ![image](https://user-images.githubusercontent.com/1458109/114068812-4cf5d000-986c-11eb-9795-fd7e1d6a8683.png)
 
 ### Installing
-* Download the [latest dll](https://github.com/dschu012/d2lootfilter/releases/latest/download/d2lootfilter.dll) and [item.filter](https://github.com/dschu012/d2lootfilter/blob/master/doc/ENG/item.filter)
+* Download the [latest dll](https://github.com/dschu012/d2lootfilter/releases/latest/download/d2lootfilter.dll) and [item.filter](https://github.com/dschu012/d2lootfilter/blob/master/doc/ENG/item.filter) || [Forked Version](https://github.com/threehundredtwentyone/d2lootfilter/releases/tag/latest/download)
 * Follow instructions below, depending on your DLL mod loader
 
 #### For PlugY:
