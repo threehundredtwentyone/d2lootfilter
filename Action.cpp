@@ -111,12 +111,7 @@ static std::wstring GetItemPrice(ActionResult& action, Unit* pItem) {
 }
 
 static std::wstring GetItemQuantity(ActionResult& action, Unit* pItem) {
-	int nQuantity = 0;
-	Unit* pPlayer = D2CLIENT_GetPlayerUnit();
-	if (pItem != NULL && pPlayer != NULL) {
-		nQuantity = D2COMMON_ITEMS_GetTransactionCost(pPlayer, pItem, D2CLIENT_GetDifficulty(), D2CLIENT_GetQuestFlags(), 0x201, 1);
-	}
-	return std::to_wstring(nQuantity);
+	return std::to_wstring(D2COMMON_STATLIST_GetUnitStatUnsigned(pItem, Stat::QUANTITY, 0));
 }
 
 static std::wstring GetItemSockets(ActionResult& action, Unit* pItem) {
@@ -150,6 +145,12 @@ void ShowAction::SetResult(ActionResult& action, Unit* pItem) const {
 
 void ContinueAction::SetResult(ActionResult& action, Unit* pItem) const {
 	action.bContinue = true;
+}
+
+void SetStyleAction::Initialize(uint32_t line, const utility::string_umap<std::wstring, int32_t>&) {
+	if (!GlobalStyles.contains(m_Value)) {
+		ERROR_LOG(std::format(L"Rule {}: Unknown style '{}'", line, m_Value));
+	}
 }
 
 void SetStyleAction::SetResult(ActionResult& action, Unit* pItem) const {

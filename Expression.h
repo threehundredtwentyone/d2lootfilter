@@ -208,6 +208,7 @@ public:
 	};
 
 	const std::vector<TokenizerToken>& GetTokens() const { return m_Tokens; }
+	void RequireEnd() const;
 	bool Match(Token t);
 	bool Check(Token t) const;
 	const TokenizerToken& Previous() const;

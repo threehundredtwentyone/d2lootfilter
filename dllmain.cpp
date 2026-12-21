@@ -1,5 +1,6 @@
 #include <Windows.h>
 #include "ItemFilter.h"
+#include "Hooking.h"
 
 void Error(const wchar_t* wszMessage) {
     MessageBox(nullptr, wszMessage, L"Error", MB_OK | MB_ICONSTOP);
@@ -32,9 +33,10 @@ BOOL APIENTRY DllMain( HMODULE hModule,
     {
     case DLL_PROCESS_ATTACH:
         return DllAttach();
-    case DLL_THREAD_ATTACH:
-    case DLL_THREAD_DETACH:
     case DLL_PROCESS_DETACH:
+        // PlugY can unload us before D2Win destroys its window.
+        // On process termination the other DLLs may already be gone.
+        if (lpReserved == nullptr) Hooking::RestoreAll();
         break;
     }
     return TRUE;

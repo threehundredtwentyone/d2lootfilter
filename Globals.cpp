@@ -145,6 +145,7 @@ const utility::string_umap<std::wstring, std::wstring> CustomStats = {
 	STAT("Any Resist", Max(Stat(39),Stat(43),Stat(41),Stat(45))),
 	STAT("Amazon Skills", Stat(83,0)),
 	STAT("Amazon +%d to Bow and Crossbow Skills", Stat(188,0)),
+	STAT("+%d to Bow and Crossbow Skills", Stat(188,0)),
 	STAT("Amazon +%d to Passive and Magic Skills", Stat(188,1)),
 	STAT("Amazon +%d to Javelin and Spear Skills", Stat(188,2)),
 	STAT("Sorceress Skills", Stat(83,1)),

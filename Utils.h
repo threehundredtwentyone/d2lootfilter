@@ -11,14 +11,15 @@
 #include <unordered_map>
 
 #ifdef _DEBUG
-#define DEBUG_LOG(f) std::wprintf(f.c_str()); //PrintGameString(f, TextColor::YELLOW);
+#define DEBUG_LOG(f) std::wprintf(L"%ls", (f).c_str()); //PrintGameString(f, TextColor::YELLOW);
 #else
 #define DEBUG_LOG(f) ;
 #endif
 
 #define INFO_LOG(f) PrintGameString(f, TextColor::YELLOW);
 #define WARN_LOG(f) PrintGameString(f, TextColor::ORANGE);
-#define ERROR_LOG(f) PrintGameString(f, TextColor::RED);
+#define ERROR_LOG(f) LogFilterError(f);
+void LogFilterError(const std::wstring& message);
 
 
 //Hooking

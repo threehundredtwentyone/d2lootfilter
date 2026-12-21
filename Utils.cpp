@@ -71,6 +71,12 @@ D2Version GetGameVersion() {
     return GameVersion;
 }
 
+void LogFilterError(const std::wstring& message) {
+    std::wofstream log("d2lootfilter-errors.log", std::ios::app);
+    log << message << L'\n';
+    PrintGameString(message.substr(0, 180), TextColor::RED);
+}
+
 void  PrintGameString(const std::wstring& wStr, TextColor color) {
     if (GetGameVersion() == D2Version::V114d || GetGameVersion() == D2Version::V110f) {
         D2CLIENT_PrintGameStringe_114d(wStr.c_str(), color);

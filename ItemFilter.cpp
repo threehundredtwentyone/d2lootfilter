@@ -10,6 +10,16 @@
 #include "Globals.h"
 #include <queue>
 
+// D2Win also draws non-item tooltips here. The candidate can be a small
+// integer (0x0D in the 1.13c block tooltip) or an unrelated address.
+// Resolve the ID through the game before reading any candidate fields.
+static std::unordered_map<Unit*, uint32_t> trackedItems;
+
+static bool IsTrackedItem(Unit* candidate) {
+	auto it = trackedItems.find(candidate);
+	return it != trackedItems.end() && FindUnit(it->second, UnitType::ITEM) == candidate;
+}
+
 static std::queue<uint32_t> AUTOMAP_ITEMS;
 
 const char* CMD_RELOAD = "/reload";
@@ -153,6 +163,7 @@ void ItemFilter::ReloadFilter() {
 	INFO_LOG(std::format(L"Item Filter Loaded (PingLevel: {}, FilterLevel: {})", PingLevel(), FilterLevel()));
 	
 	ITEM_ACTIONS.clear();
+	trackedItems.clear();
 	for (uint8_t i = 0; i < 128; i++) {
 		Unit* pUnit = FindUnitFromTable(i, UnitType::ITEM);
 		while (pUnit) {
@@ -164,6 +175,7 @@ void ItemFilter::ReloadFilter() {
 }
 
 void ItemFilter::RunRules(Unit* pItem) {
+	trackedItems[pItem] = pItem->dwUnitId;
 	auto& result = ITEM_ACTIONS[pItem->dwUnitId] = ActionResult{};
 
 	for (auto& entry : GlobalRules) {
@@ -252,7 +264,7 @@ void __stdcall ItemFilter::HandleItemName(Unit* pItem, wchar_t* pBuffer, uint32_
 		&& ITEM_ACTIONS[pItem->dwUnitId].bItemNameSet) {
 		std::wstring copy = ITEM_ACTIONS[pItem->dwUnitId].wsItemName;
 		replace(copy, L"{Name}", pBuffer);
-		wcsncpy(pBuffer, copy.c_str(), 0x7d);
+		if (dwSize) wcsncpy_s(pBuffer, (std::min)(dwSize, 0x7du), copy.c_str(), _TRUNCATE);
 	}
 }
 
@@ -262,7 +274,7 @@ void __stdcall ItemFilter::GetItemDesc(wchar_t* pBuffer) {
 		&& ITEM_ACTIONS[pItem->dwUnitId].bItemDescSet) {
 		std::wstring copy = ITEM_ACTIONS[pItem->dwUnitId].wsItemDesc;
 		replace(copy, L"{Description}", pBuffer);
-		wcsncpy(pBuffer, copy.c_str(), 0x800);
+		wcsncpy_s(pBuffer, 0x800, copy.c_str(), _TRUNCATE);
 	}
 }
 
@@ -294,6 +306,7 @@ BOOL __fastcall ItemFilter::UNITDRAW_DrawUnit(Unit* pUnit, uint32_t dwColorTint,
 
 void __stdcall ItemFilter::UNITS_FreeUnit(Unit* pUnit) {
 	if (HasActions(pUnit)) {
+		trackedItems.erase(pUnit);
 		ITEM_ACTIONS.erase(pUnit->dwUnitId);
 	}
 	D2COMMON_UNITS_FreeUnit(pUnit);
@@ -399,6 +412,10 @@ void __stdcall ItemFilter::DrawGroundItemRect(DWORD retAddress, BOOL isHovered, 
 	if (pItem == nullptr) {
 		pItem = *D2CLIENT_GetHoverItem;
 	}
+	if (!IsTrackedItem(pItem)) {
+		D2GFX_DrawSolidRectEx(nXStart, nYStart, nXEnd, nYEnd, nPaletteIndex, eDrawMode);
+		return;
+	}
 	if ((isHovered || eDrawMode == DrawMode::NORMAL) && IsFilterDebug()) {
 		DrawDebugInfo(pItem, nXStart, nYStart, nXEnd, nYEnd);
 	}
@@ -424,6 +441,7 @@ void __stdcall ItemFilter::DrawGroundItemRect(DWORD retAddress, BOOL isHovered, 
 void __stdcall ItemFilter::DrawInventoryItemRect(Unit* pItem, uint32_t nXStart, uint32_t nYStart, uint32_t nXEnd, uint32_t nYEnd, uint8_t nPaletteIndex, DrawMode eDrawMode) {
 	//0x08: red, 0xea: blue, 0x76: green.
 	if ((nPaletteIndex == 0xEA || nPaletteIndex == 0x8A)
+		&& IsTrackedItem(pItem)
 		&& HasActions(pItem)) {
 		nPaletteIndex = ITEM_ACTIONS[pItem->dwUnitId].bInvBackgroundPaletteIndexSet ? ITEM_ACTIONS[pItem->dwUnitId].nInvBackgroundPaletteIndex : nPaletteIndex;
 	}

@@ -91,6 +91,11 @@ Style T6
     SetBorderColor Gray
     MinimapIcon Gray
 
+Style T7
+	SetName {Gray}T7 {Name}
+	ChatNotify "Ping Level" > 6
+	SetBorderColor Black
+
 ######
 # END Styles
 ######
@@ -100,47 +105,214 @@ Style T6
 ######
 # Gems Metadata/Styling
 ######
-
 Show
-    Class Gem
+    Class Chipped Gem
     Class Amethyst
-    SetName {Purple}0 {White}{Name}
+    SetName {Purple}0 {White}Chipped
 Continue
 
 Show
-    Class Gem
+    Class Flawed Gem
+    Class Amethyst
+    SetName {Purple}0 {White}Flawed
+Continue
+
+Show
+    Class Standard Gem
+    Class Amethyst
+    SetName {Purple}0 {White}Standard
+Continue
+
+Show
+    Class Flawless Gem
+    Class Amethyst
+    SetName {Purple}0 {Gold}Flawless
+Continue
+
+Show
+    Class Perfect Gem
+    Class Amethyst
+    SetName {Purple}0 {Gold}Perfect
+Continue
+
+Show
+    Class Chipped Gem
     Class Diamond
-    SetName {White}0 {White}{Name}
+    SetName {White}0 {White}Chipped
 Continue
 
 Show
-    Class Gem
+    Class Flawed Gem
+    Class Diamond
+    SetName {White}0 {White}Flawed
+Continue
+
+Show
+    Class Standard Gem
+    Class Diamond
+    SetName {White}0 {White}Standard
+Continue
+
+Show
+    Class Flawless Gem
+    Class Diamond
+    SetName {White}0 {Gold}Flawless
+Continue
+
+Show
+    Class Perfect Gem
+    Class Diamond
+    SetName {White}0 {Gold}Perfect
+Continue
+
+Show
+    Class Chipped Gem
     Class Emerald
-    SetName {Dark Green}0 {White}{Name}
+    SetName {Dark Green}0 {White}Chipped
 Continue
 
 Show
-    Class Gem
+    Class Flawed Gem
+    Class Emerald
+    SetName {Dark Green}0 {White}Flawed
+Continue
+
+Show
+    Class Standard Gem
+    Class Emerald
+    SetName {Dark Green}0 {White}Standard
+Continue
+
+Show
+    Class Flawless Gem
+    Class Emerald
+    SetName {Dark Green}0 {Gold}Flawless
+Continue
+
+Show
+    Class Perfect Gem
+    Class Emerald
+    SetName {Dark Green}0 {Gold}Perfect
+Continue
+
+Show
+    Class Chipped Gem
     Class Ruby
-    SetName {Red}0 {White}{Name}
+    SetName {Red}0 {White}Chipped
 Continue
 
 Show
-    Class Gem
+    Class Flawed Gem
+    Class Ruby
+    SetName {Red}0 {White}Flawed
+Continue
+
+Show
+    Class Standard Gem
+    Class Ruby
+    SetName {Red}0 {White}Standard
+Continue
+
+Show
+    Class Flawless Gem
+    Class Ruby
+    SetName {Red}0 {Gold}Flawless
+Continue
+
+Show
+    Class Perfect Gem
+    Class Ruby
+    SetName {Red}0 {Gold}Perfect
+Continue
+
+Show
+    Class Chipped Gem
     Class Sapphire
-    SetName {Blue}0 {White}{Name}
+    SetName {Blue}0 {White}Chipped
 Continue
 
 Show
-    Class Gem
+    Class Flawed Gem
+    Class Sapphire
+    SetName {Blue}0 {White}Flawed
+Continue
+
+Show
+    Class Standard Gem
+    Class Sapphire
+    SetName {Blue}0 {White}Standard
+Continue
+
+Show
+    Class Flawless Gem
+    Class Sapphire
+    SetName {Blue}0 {Gold}Flawless
+Continue
+
+Show
+    Class Perfect Gem
+    Class Sapphire
+    SetName {Blue}0 {Gold}Perfect
+Continue
+
+Show
+    Class Chipped Gem
     Class Topaz
-    SetName {Yellow}0 {White}{Name}
+    SetName {Yellow}0 {White}Chipped
 Continue
 
 Show
-    Class Gem
+    Class Flawed Gem
+    Class Topaz
+    SetName {Yellow}0 {White}Flawed
+Continue
+
+Show
+    Class Standard Gem
+    Class Topaz
+    SetName {Yellow}0 {White}Standard
+Continue
+
+Show
+    Class Flawless Gem
+    Class Topaz
+    SetName {Yellow}0 {Gold}Flawless
+Continue
+
+Show
+    Class Perfect Gem
+    Class Topaz
+    SetName {Yellow}0 {Gold}Perfect
+Continue
+
+Show
+    Class Chipped Gem
     Class Skull
-    SetName {Gray}0 {White}{Name}
+    SetName {Gray}0 {White}Chipped
+Continue
+
+Show
+    Class Flawed Gem
+    Class Skull
+    SetName {Gray}0 {White}Flawed
+Continue
+
+Show
+    Class Standard Gem
+    Class Skull
+    SetName {Gray}0 {White}Standard
+Continue
+
+Show
+    Class Flawless Gem
+    Class Skull
+    SetName {Gray}0 {Gold}Flawless
+Continue
+
+Show
+    Class Perfect Gem
+    Class Skull
+    SetName {Gray}0 {Gold}Perfect
 Continue
 
 ######
@@ -303,7 +475,7 @@ Continue
 
 Show
     Class Armor
-    Rarity < Magic
+    Rarity Normal
     Ethereal False
     Runeword False
     Sockets 2
@@ -312,7 +484,7 @@ Continue
 
 Show
     Class Armor
-    Rarity < Magic
+    Rarity Normal
     Ethereal False
     Runeword False
     Sockets 3
@@ -321,7 +493,7 @@ Continue
 
 Show
     Class Armor
-    Rarity < Magic
+    Rarity Normal
     Ethereal False
     Runeword False
     Sockets 4
@@ -330,7 +502,7 @@ Continue
 
 Show
     Class Armor
-    Rarity < Magic
+    Rarity Normal
     Ethereal True
     Sockets 4
     SetDescription {Description}{White}Chains of Honor: {Orange}DolUmBerIst{Newline}
@@ -338,7 +510,7 @@ Continue
 
 Show
     Class Any Shield
-    Rarity < Magic
+    Rarity Normal
     Ethereal False
     Runeword False
     Sockets 2
@@ -347,7 +519,7 @@ Continue
 
 Show
     Class Any Shield
-    Rarity < Magic
+    Rarity Normal
     Ethereal False
     Runeword False
     Sockets 3
@@ -356,7 +528,7 @@ Continue
 
 Show
     Class Any Shield
-    Rarity < Magic
+    Rarity Normal
     Ethereal False
     Runeword False
     Sockets 4
@@ -365,7 +537,7 @@ Continue
 
 Show
     Class Any Shield
-    Rarity < Magic
+    Rarity Normal
     Ethereal True
     Runeword False
     Sockets 4
@@ -374,7 +546,7 @@ Continue
 
 Show
     Class Helm
-    Rarity < Magic
+    Rarity Normal
     Ethereal False
     Runeword False
     Sockets 2
@@ -383,7 +555,7 @@ Continue
 
 Show
     Class Helm
-    Rarity < Magic
+    Rarity Normal
     Ethereal False
     Runeword False
     Sockets 3
@@ -392,7 +564,7 @@ Continue
 
 Show
     Class Polearm
-    Rarity < Magic
+    Rarity Normal
     Ethereal False
     Runeword False
     Sockets 4
@@ -401,7 +573,7 @@ Continue
 
 Show
     Class Polearm
-    Rarity < Magic
+    Rarity Normal
     Ethereal True
     Runeword False
     Sockets 4
@@ -410,7 +582,7 @@ Continue
 
 Show
     Class Polearm
-    Rarity < Magic
+    Rarity Normal
     Ethereal True
     Runeword False
     Sockets 5
@@ -419,7 +591,7 @@ Continue
 
 Show
     Class Bow
-    Rarity < Magic
+    Rarity Normal
     Runeword False
     Sockets 3
     SetDescription {Description}{White}Edge: {Orange}TirTalAmn{Newline}
@@ -427,7 +599,7 @@ Continue
 
 Show
     Class Bow
-    Rarity < Magic
+    Rarity Normal
     Runeword False
     Sockets 4
     SetDescription {Description}{White}Faith: {Orange}OhmJahLemEld {Gray}| {White}Harmony: {Orange}TirIthSolKo{Newline}
@@ -435,7 +607,7 @@ Continue
 
 Show
     Class Sword
-    Rarity < Magic
+    Rarity Normal
     Ethereal True
     Runeword False
     Sockets 3
@@ -444,7 +616,7 @@ Continue
 
 Show
     Class Sword
-    Rarity < Magic
+    Rarity Normal
     Runeword False
     Sockets 4
     SetDescription {Description}{White}Spirit: {Orange}TalThulOrtAmn {Gray}| {White}Passion: {Orange}DolOrtEldLem{Newline}{White}Oath: {Orange}ShaelPulMalLum{Newline}
@@ -452,7 +624,7 @@ Continue
 
 Show
     Class Sword
-    Rarity < Magic
+    Rarity Normal
     Runeword False
     Sockets 5
     SetDescription {Description}{White}Grief: {Orange}EthTirLoMalRal {Gray}| {White}Death: {Orange}HelElVexOrtGul{Newline}
@@ -460,7 +632,7 @@ Continue
 
 Show
     Class Axe
-    Rarity < Magic
+    Rarity Normal
     Runeword False
     Sockets 3
     SetDescription {Description}{White}Crescent Moon: {Orange}ShaelUmTir{Newline}
@@ -468,7 +640,7 @@ Continue
 
 Show
     Class Axe
-    Rarity < Magic
+    Rarity Normal
     Runeword False
     Sockets 4
     SetDescription {Description}{White}Oath: {Orange}ShaelPulMalLum{Newline}
@@ -476,15 +648,15 @@ Continue
 
 Show
     Class Axe
-    Rarity < Magic
+    Rarity Normal
     Runeword False
-    Sockets 4
+    Sockets 5
     SetDescription {Description}{White}Grief: {Orange}EthTirLoMalRal| {White}Beast: {Orange}BerTirUmMalLum{Newline}{White}Death: {Orange}HelElVexOrtGul{Newline}
 Continue
 
 Show
     Class Mace
-    Rarity < Magic
+    Rarity Normal
     Runeword False
     Sockets 4
     SetDescription {Description}{White}Heart of the Oak: {Orange}KoVexPulThul{Newline}
@@ -492,7 +664,7 @@ Continue
 
 Show
     Class Staff
-    Rarity < Magic
+    Rarity Normal
     Runeword False
     Sockets 2
     SetDescription {Description}{White}Leaf: {Orange}TirRal{Newline}
@@ -500,7 +672,7 @@ Continue
 
 Show
     Class Staff
-    Rarity < Magic
+    Rarity Normal
     Runeword False
     Sockets 4
     SetDescription {Description}{White}Memory: {Orange}LumIoSolEth{Newline}
@@ -509,7 +681,7 @@ Continue
 #claws
 Show
     Class Hand to Hand, Hand to Hand 2
-    Rarity < Magic
+    Rarity Normal
     Runeword False
     Sockets 3
     SetDescription {Description}{White}Plague: {Orange}ChamFalUm| {White}Chaos: {Orange}FalOhmUm{Newline}
@@ -517,7 +689,7 @@ Continue
 
 Show
     Class Wand
-    Rarity < Magic
+    Rarity Normal
     Runeword False
     Sockets 2
     SetDescription {Description}{White}White: {Orange}DolIo{Newline}
@@ -525,7 +697,7 @@ Continue
 
 Show
     Class Orb
-    Rarity < Magic
+    Rarity Normal
     Runeword False
     Sockets 3
     SetDescription {Description}{White}Plague: {Orange}ChamFalUm{Newline}
@@ -533,7 +705,7 @@ Continue
 
 Show
     Class Weapon
-    Rarity < Magic
+    Rarity Normal
     Runeword False
     Sockets 5
     SetDescription {Description}{White}Call To Arms: {Orange}AmnRalMalIstOhm{Newline}
@@ -541,7 +713,7 @@ Continue
 
 Show
     Class Weapon
-    Rarity < Magic
+    Rarity Normal
     Runeword False
     Sockets 6
     SetDescription {Description}{White}Breath of the Dying: {Orange}VexHelElEldZodEth{Newline}
@@ -625,12 +797,14 @@ Continue
 
 Show
     Type Scroll of Identify
-    SetName {Red}* {White}ID
+    SetName ID
+	SetBackgroundColor Red
 Continue
 
 Show
     Type Scroll of Town Portal
-    SetName {Blue}* {White}TP
+    SetName TP
+	SetBackgroundColor Blue
 Continue
 
 Show
@@ -644,8 +818,28 @@ Show
 Continue
 
 Show
-    Class Rejuv Potion
-    SetName {Purple}R{Potion Number}
+    Type "Rejuvenation Potion"
+    SetName {Purple}R{Gray}{Potion Number}
+Continue
+
+Show
+    Type "Full Rejuvenation Potion"
+    SetName {Purple}R{Gold}+
+Continue
+
+Show
+    Type "Antidote Potion"
+	SetName {Green}+{White}AP
+Continue
+
+Show
+	Type "Thawing Potion"
+	SetName {Blue}+{White}TP
+Continue
+
+Show
+	Type "Stamina Potion"
+	SetName {Gold}+{White}Stamina
 Continue
 
 Show 
@@ -773,17 +967,16 @@ Show
 ######
 # START Gems
 ######
-
 #show chipped/flawed/normal gems if current char level is below 51
 Show
     Class Gem
-    Class Chipped Gem, Flawed Gem, Standard Gem
+    Class Standard Gem
     CharacterLevel <= 50
 
-#always show flawless/perf gems
+#always show chipped/flawed/flawless/perf gems
 Show
     Class Gem
-    Class Flawless Gem, Perfect Gem
+    Class Chipped Gem, Flawed Gem, Flawless Gem, Perfect Gem
 
 ######
 # END Gems
@@ -1027,32 +1220,32 @@ Show
 
 # 3 warmth, 2os staff (leaf) [normal Akara at clvl<7]
 # 3 fire ball, 2os staff (leaf) [normal Akara at clvl 7+, Drognan at clvl 14+]
-# 3 enchant, 2os staff (leaf) [normal Drognan at clvl 14+]
+# Enchant +3 is handled by the T5 staff rules.
 Show
     Class Staff
-	Rarity < Magic
+	Rarity Normal
     Runeword False
     Sockets 2
-    Stats "Warmth" = 3 or "Fire Ball" = 3 or "Enchant" = 3
+    Stats ("Warmth" = 3 or "Fire Ball" = 3) and "Enchant" != 3
     SetStyle T6
 
 Show
     Type Short Staff
-	Rarity < Magic
+	Rarity Normal
     Runeword False
-    Sockets 0, 2
-    Stats "Warmth" = 3 or "Fire Ball" = 3 or "Enchant" = 3
+    Sockets 0
+    Stats ("Warmth" = 3 or "Fire Ball" = 3) and "Enchant" != 3
     SetStyle T6
 
-# 3 bone spear white base [normal Drognan at clvl 14+]
-# 3 CE white base [normal Drognan at clvl 13]
-Show
-    Class Wand
-	Rarity < Magic
-    Runeword False
-    Sockets 0, 2
-    Stats "Bone Spear" = 3 or "Corpse Explosion" = 3
-    SetStyle T6
+# Disabled: T5 or better Wand rules cover these cases.
+# # 3 CE white base [normal Drognan at clvl 13]
+# Show
+#     Class Wand
+# 	Rarity Normal
+#     Runeword False
+#     Sockets 0, 2
+#     Stats "Bone Spear" = 3 or "Corpse Explosion" = 3
+#     SetStyle T6
 
 
 # alvl restrictions below prevent the items from being highlighted when higher tier
@@ -1498,16 +1691,33 @@ Show
 # Assassin katars capable of staffmods (for +6 LS)
 Show
     Class Hand to Hand, Hand to Hand 2
+	Quality > Normal
+    Type != Greater Talons
+    Type != Runic Talons
+    Rarity Magic
+    Identified False
+    SetStyle T7
+# Assassin katars capable of staffmods (for +6 LS)
+Show
+    Class Hand to Hand, Hand to Hand 2
+	Type = Greater Talons, Runic Talons
     Rarity Magic
     Identified False
     SetStyle T6
 
 # Rings and Amulets
 Show
-    Type Amulet, Ring
+    Type Amulet
     Rarity Magic
     Identified False
     SetStyle T6
+	
+Show
+    Type Ring
+    Rarity Magic
+    Identified False
+    SetStyle T6
+Continue
 
 # Sorc Orbs (for +6 orbs)
 Show
@@ -1546,6 +1756,7 @@ Show
     Rarity Magic
     Identified False
     SetStyle T6
+Continue
 
 # Amazon javs (for +6 jav)
 Show
@@ -1559,7 +1770,7 @@ Show
     Type Sharkskin Gloves, Heavy Bracers, Demonhide Boots, Sharkskin Belt, Mesh Belt, Vampirebone Gloves, Vambraces, Wyrmhide Boots, Vampirefang Belt, Mithril Coil
     Rarity Magic
     Identified False
-    SetStyle T6
+    SetStyle T7
 
 ######
 # END Magic Items
@@ -1574,7 +1785,7 @@ Show
 # +3 Holy shield CTA base
 Show
     Type War Scepter, Divine Scepter, Caduceus
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 5
     Runeword False
     Stats "Holy Shield" = 3
@@ -1628,7 +1839,7 @@ Show
 # 0/3os Runic talons or Suwayyah with 3 LS +3 WB/Fade/MB/DF/SM (chaos)
 Show
     Type Runic Talons, Suwayyah
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 3
     Ethereal False
     Runeword False
@@ -1638,7 +1849,7 @@ Show
 # 0/3os Runic talons or Suwayyah with 3 venom +3 WB/Fade/MB/DF/SM (chaos)
 Show
     Type Runic Talons, Suwayyah
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 3
     Ethereal False
     Runeword False
@@ -1648,7 +1859,7 @@ Show
 # 0/5os scepter with conviction and fist of heavens
 Show
     Type War Scepter, Divine Scepter, Caduceus
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 5
     Runeword False
     Stats "Fist of the Heavens" = 3 and "Conviction" = 3
@@ -1657,7 +1868,7 @@ Show
 # White wand base with 3 spirit and 3 spear
 Show
     Class Wand
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 2
     Runeword False
     Stats "Bone Spear" = 3 and "Bone Spirit" = 3
@@ -1667,19 +1878,19 @@ Show
 # Socketables Tier 3
 ######
 
-# Holy shield CTA base
-Show
-    Type War Scepter, Divine Scepter, Caduceus
-    Rarity < Magic
-    Sockets 0, 5
-    Runeword False
-    Stats "Holy Shield" = 3
-    SetStyle T3
+# Disabled: identical T1 condition above.
+# Show
+#     Type War Scepter, Divine Scepter, Caduceus
+#     Rarity Normal
+#     Sockets 0, 5
+#     Runeword False
+#     Stats "Holy Shield" = 3
+#     SetStyle T3
 
 # 4os Eth Cryptic Axe or Great Poleaxe with ED
 Show
     Type Cryptic Axe, Great Poleaxe
-    Rarity < Magic
+    Rarity Normal, Superior
     Sockets 4
     Ethereal True
     Runeword False
@@ -1689,7 +1900,7 @@ Show
 # 0/4os Eth Colossus Voulge with ED
 Show
     Type Colossus Voulge
-    Rarity < Magic
+    Rarity Normal, Superior
     Sockets 4
     Ethereal True
     Runeword False
@@ -1699,7 +1910,7 @@ Show
 # 4os Eth Thresher or Giant Thresher
 Show
     Type Thresher, Giant Thresher
-    Rarity < Magic
+    Rarity Normal
     Sockets 4
     Ethereal True
     Runeword False
@@ -1708,7 +1919,7 @@ Show
 # Eth Berserker Axe 0/6os with ED (botd), 5os eth berserker axe with ED (death)
 Show
     Type Berserker Axe
-    Rarity < Magic
+    Rarity Normal, Superior
     Sockets 0, 5, 6
     Ethereal True
     Runeword False
@@ -1718,7 +1929,7 @@ Show
 # Eth War Pike 0/6os with ED (botd)
 Show
     Type War Pike
-    Rarity < Magic
+    Rarity Normal, Superior
     Sockets 0, 6
     Ethereal True
     Runeword False
@@ -1728,16 +1939,16 @@ Show
 # 4os, +3 Grand Matron Bow with ED (faith)
 Show
     Type Grand Matron Bow
-    Rarity < Magic
+    Rarity Normal, Superior
     Sockets 4
     Runeword False
-    Stats "+%d to Bow and Crossbow Skills" = 3
+    Stats "+%d to Bow and Crossbow Skills" = 3 and "Enhanced Damage" > 0
     SetStyle T3
 
 # Eth Colossus Sword 0/5os with ED (death)
 Show
     Type Colossus Sword
-    Rarity < Magic
+    Rarity Normal, Superior
     Sockets 0, 5
     Ethereal True
     Runeword False
@@ -1747,7 +1958,7 @@ Show
 # Eth Colossus Blade 5os with ED (death)
 Show
     Type Colossus Blade
-    Rarity < Magic
+    Rarity Normal, Superior
     Sockets 5
     Ethereal True
     Runeword False
@@ -1757,7 +1968,7 @@ Show
 # Eth 0/6os Ghost Spear or Great Poleaxe with ED (botd)
 Show
     Type Ghost Spear, Great Poleaxe
-    Rarity < Magic
+    Rarity Normal, Superior
     Sockets 0, 6
     Ethereal True
     Runeword False
@@ -1768,7 +1979,7 @@ Show
 # dusk shroud, wyrmhide, scarab husk, wire fleece, great hauberk, archon plate
 Show
     Type Dusk Shroud, Wyrmhide, Scarab Husk, Wire Fleece, Great Hauberk, Archon Plate
-    Rarity < Magic
+    Rarity Normal, Superior
     Sockets 3
     Ethereal False
     Runeword False
@@ -1778,7 +1989,7 @@ Show
 # 40@+ (all resist), 0/4os Sacred Targe
 Show
     Type Sacred Targe
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 4
     Ethereal False
     Runeword False
@@ -1788,7 +1999,7 @@ Show
 # Ebugged eth elite 4os paladin shield with good all resist roll and bases to roll
 Show
     Type Sacred Targe, Sacred Rondache, Kurast Shield, Zakarum Shield, Vortex Shield
-    Rarity < Superior
+    Rarity Normal
     Sockets 0
     Ethereal True
     Runeword False
@@ -1806,20 +2017,20 @@ Show
     Stats "All Resist" >= 40
     SetStyle T3
 
-# 5os Berserker Axe with ED (grief, beast)
-Show
-    Type Berserker Axe
-    Rarity < Magic
-    Sockets 5
-    Ethereal True
-    Runeword False
-    Stats "Enhanced Damage" > 0
-    SetStyle T3
+# Disabled: included in the T3 Berserker Axe rule above.
+# Show
+#     Type Berserker Axe
+#     Rarity Normal
+#     Sockets 5
+#     Ethereal True
+#     Runeword False
+#     Stats "Enhanced Damage" > 0
+#     SetStyle T3
 
 # 3os, 1200+ ebugged Lacquered Plate and base to roll (treach)
 Show
     Class Armor
-    Rarity < Magic
+    Rarity Normal
     Sockets 0
     Ethereal True
     Runeword False
@@ -1829,7 +2040,7 @@ Show
 # succussful roll 3os, 1150+ ebugged Lacquered Plate and base to roll (treach)
 Show
     Class Armor
-    Rarity < Magic
+    Rarity Normal
     Sockets 3
     Ethereal True
     Runeword False
@@ -1839,7 +2050,7 @@ Show
 # succussful roll 4os, 1150+ ebugged Lacquered Plate and base to roll (treach)
 Show
     Class Armor
-    Rarity < Magic
+    Rarity Normal
     Sockets 4
     Ethereal True
     Runeword False
@@ -1849,7 +2060,7 @@ Show
 # Runic talons or Suwayyah base with 3 LS/Venon + WB/Fade/MB/DF/SM (chaos)
 Show
     Type Runic Talons, Suwayyah
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 3
     Ethereal False
     Runeword False
@@ -1858,7 +2069,7 @@ Show
 
 Show
     Class Orb
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 3
     Ethereal False
     Runeword False
@@ -1872,7 +2083,7 @@ Show
 # 4os Eth Cryptic Axe or Great Poleaxe
 Show
     Type Cryptic Axe, Great Poleaxe
-    Rarity < Magic
+    Rarity Normal
     Sockets 4
     Ethereal True
     Runeword False
@@ -1881,7 +2092,7 @@ Show
 # 0/4os Eth Colossus Voulge
 Show
     Type Colossus Voulge
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 4
     Ethereal True
     Runeword False
@@ -1890,7 +2101,7 @@ Show
 # Eth Berserker Axe 0/5/6os (botd/death)
 Show
     Type Berserker Axe
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 5, 6
     Ethereal True
     Runeword False
@@ -1899,7 +2110,7 @@ Show
 # Eth War Pike 0/6os (botd)
 Show
     Type War Pike
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 6
     Ethereal True
     Runeword False
@@ -1908,7 +2119,7 @@ Show
 # 4os, +3 Grand Matron Bow (faith)
 Show
     Type Grand Matron Bow
-    Rarity < Magic
+    Rarity Normal, Superior
     Sockets 4
     Runeword False
     Stats "+%d to Bow and Crossbow Skills" = 3
@@ -1917,7 +2128,7 @@ Show
 # Eth 0/6os Ghost Spear or Great Poleaxe (botd)
 Show
     Type Ghost Spear, Great Poleaxe
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 6
     Ethereal True
     Runeword False
@@ -1926,7 +2137,7 @@ Show
 # 5os Berserker Axe (grief, beast)
 Show
     Type Berserker Axe
-    Rarity < Magic
+    Rarity Normal
     Sockets 5
     Ethereal False
     Runeword False
@@ -1935,7 +2146,7 @@ Show
 # 15ED, 0/4os superior, elite light armor (fort, CoH)
 Show
     Type Dusk Shroud, Wyrmhide, Scarab Husk, Wire Fleece, Great Hauberk, Archon Plate
-    Rarity < Magic
+    Rarity Normal, Superior
     Sockets 0, 4
     Ethereal False
     Runeword False
@@ -1945,7 +2156,7 @@ Show
 # 35@+, 0/4os sacred targe, sacred rondache or royal shield
 Show
     Type Sacred Targe, Sacred Rondache, Royal Shield
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 4
     Ethereal False
     Runeword False
@@ -1955,7 +2166,7 @@ Show
 # 5os phase blade with ED (grief)
 Show
     Type Phase Blade
-    Rarity < Magic
+    Rarity Normal, Superior
     Sockets 5
     Runeword False
     Stats "Enhanced Damage" >= 5
@@ -1994,7 +2205,7 @@ Show
 # 0/5os Eth Cryptic Axe, Thresher
 Show
     Type Cryptic Axe, Thresher
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 5
     Runeword False
     Ethereal True
@@ -2003,7 +2214,7 @@ Show
 # 5os eth Great Poleaxe, giant thresher
 Show
     Type Great Poleaxe, Giant Thresher
-    Rarity < Magic
+    Rarity Normal
     Sockets 5
     Runeword False
     Ethereal True
@@ -2012,7 +2223,7 @@ Show
 # 3os 40@+ sacred targe (dream)
 Show
     Type Sacred Targe
-    Rarity < Magic
+    Rarity Normal
     Sockets 3
     Runeword False
     Ethereal False
@@ -2022,7 +2233,7 @@ Show
 # 15 ED, 0/3os mage plate, cuirass (enigma)
 Show
     Type Mage Plate, Cuirass
-    Rarity < Magic
+    Rarity Normal, Superior
     Sockets 0, 3
     Runeword False
     Ethereal False
@@ -2032,7 +2243,7 @@ Show
 # 15 ED, 3os gothic and ancient armor (enigma)
 Show
     Type Gothic Plate, Ancient Armor
-    Rarity < Magic
+    Rarity Normal, Superior
     Sockets 3
     Runeword False
     Ethereal False
@@ -2042,7 +2253,7 @@ Show
 # 15 ED, 0/4os sacred armor (barb fort)
 Show
     Type Sacred Armor
-    Rarity < Magic
+    Rarity Normal, Superior
     Sockets 0, 4
     Runeword False
     Ethereal False
@@ -2052,7 +2263,7 @@ Show
 # 3 BO, >0 shout, 0/3os barb hat (delirium)
 Show
     Class Primal Helm
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 3
     Runeword False
     Ethereal False
@@ -2063,7 +2274,7 @@ Show
 Show
     Class Polearm
     Quality Elite
-    Rarity < Magic
+    Rarity Normal
     Sockets 0
     Runeword False
     Ethereal True
@@ -2082,7 +2293,7 @@ Show
 # 3 chant, 1+ FM orb capable of 3os (plague)
 Show
     Class Orb
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 3
     Ethereal False
     Runeword False
@@ -2092,7 +2303,7 @@ Show
 # 3os Dusk shroud (top 10%)
 Show
     Type Dusk Shroud
-    Rarity < Magic
+    Rarity Normal
     Sockets 3
     Ethereal False
     Runeword False
@@ -2102,7 +2313,7 @@ Show
 # 3os Wyrmhide (top 10%)
 Show
     Type Wyrmhide
-    Rarity < Magic
+    Rarity Normal
     Sockets 3
     Ethereal False
     Runeword False
@@ -2112,7 +2323,7 @@ Show
 # 3os Scarab Husk (top 10%)
 Show
     Type Scarab Husk
-    Rarity < Magic
+    Rarity Normal
     Sockets 3
     Ethereal False
     Runeword False
@@ -2122,7 +2333,7 @@ Show
 # 3os Wire Fleece (top 10%)
 Show
     Type Wire Fleece
-    Rarity < Magic
+    Rarity Normal
     Sockets 3
     Ethereal False
     Runeword False
@@ -2132,7 +2343,7 @@ Show
 # 3os Great Hauberk (top 10%)
 Show
     Type Great Hauberk
-    Rarity < Magic
+    Rarity Normal
     Sockets 3
     Ethereal False
     Runeword False
@@ -2142,7 +2353,7 @@ Show
 # 3os Archon Plate (top 20%)
 Show
     Type Archon Plate
-    Rarity < Magic
+    Rarity Normal
     Sockets 3
     Ethereal False
     Runeword False
@@ -2152,7 +2363,7 @@ Show
 # White wand base with 3 spear and >0 spirit
 Show
     Class Wand
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 2
     Runeword False
     Stats "Bone Spear" = 3 and "Bone Spirit" > 0
@@ -2165,7 +2376,7 @@ Show
 # 4os monarch (spirit)
 Show
     Type Monarch
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Ethereal False
 	Sockets 4
@@ -2174,7 +2385,7 @@ Show
 # 4os +3 matriarchal bow (ice)
 Show
     Type Matriarchal Bow
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Sockets 4
     Stats "+%d to Bow and Crossbow Skills" = 3
@@ -2183,7 +2394,7 @@ Show
 # 3 BO, 0/3os barb hat (delirium)
 Show
     Class Primal Helm
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Sockets 0, 3
     Stats "Battle Orders" = 3
@@ -2192,7 +2403,7 @@ Show
 # 3 nado, >0 hurricane, 0/3os druid pelt
 Show
     Class Pelt
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Sockets 0, 3
     Stats "Tornado" = 3 and "Hurricane" > 0
@@ -2201,7 +2412,7 @@ Show
 # 3 CE white wand base
 Show
     Class Wand
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
     Sockets 0, 2
     Stats "Corpse Explosion" = 3
@@ -2210,7 +2421,7 @@ Show
 # 5os phase blade (grief)
 Show
     Type Phase Blade
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Sockets 5
 	SetStyle T5
@@ -2218,7 +2429,7 @@ Show
 # 3os eth, reasonable req 1h sword/axe (cmoon)
 Show
     Type Crystal Sword, Broad Sword, Long Sword, War Sword, Axe, Double Axe, Military Pick, War Axe, Cleaver, Twin Axe, Naga
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Ethereal True
 	Sockets 3
@@ -2227,7 +2438,7 @@ Show
 # 4os flail (hoto)
 Show
     Type Flail
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Sockets 4
 	SetStyle T5
@@ -2235,7 +2446,7 @@ Show
 # Eth 5os low req 1h weapon (CTA)
 Show
     Type Flail, War Scepter, Crystal Sword, Double Axe, Military Pick, War Axe
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Ethereal True
 	Sockets 5
@@ -2244,7 +2455,7 @@ Show
 # 0/3os/4os Dusk shroud (top 10%)
 Show
     Type Dusk Shroud
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 3, 4
     Ethereal False
     Runeword False
@@ -2254,7 +2465,7 @@ Show
 # 0/3os/4os Wyrmhide (top 10%)
 Show
     Type Wyrmhide
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 3, 4
     Ethereal False
     Runeword False
@@ -2264,7 +2475,7 @@ Show
 # 0/3os/4os Scarab Husk (top 10%)
 Show
     Type Scarab Husk
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 3, 4
     Ethereal False
     Runeword False
@@ -2274,7 +2485,7 @@ Show
 # 0/3os/4os Wire Fleece (top 10%)
 Show
     Type Wire Fleece
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 3, 4
     Ethereal False
     Runeword False
@@ -2284,7 +2495,7 @@ Show
 # 0/3os/4os Great Hauberk (top 10%)
 Show
     Type Great Hauberk
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 3, 4
     Ethereal False
     Runeword False
@@ -2294,7 +2505,7 @@ Show
 # 0/3os/4os Archon Plate (top 20%)
 Show
     Type Archon Plate
-    Rarity < Magic
+    Rarity Normal
     Sockets 0, 3, 4
     Ethereal False
     Runeword False
@@ -2304,7 +2515,7 @@ Show
 # 3os gothic and ancient armor with ED (enigma)
 Show
     Type Gothic Plate, Ancient Armor
-	Rarity < Magic
+	Rarity Normal, Superior
 	Runeword False
 	Ethereal False
 	Sockets 3
@@ -2314,7 +2525,7 @@ Show
 # 0/6os eth archon staff (wolf botd)
 Show
     Type Archon Staff
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Ethereal True
 	Sockets 0, 6
@@ -2323,7 +2534,7 @@ Show
 # 0/6os eth glorious axe (wolf botd)
 Show
     Type Glorious Axe
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Ethereal True
 	Sockets 0, 6
@@ -2332,7 +2543,7 @@ Show
 # 0/6os eth thunder maul (wolf botd)
 Show
     Type Thunder Maul
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Ethereal True
 	Sockets 0, 6
@@ -2341,7 +2552,7 @@ Show
 # Eth Ettin Axe 0/5os with ED (death)
 Show
     Type Ettin Axe
-	Rarity < Magic
+	Rarity Normal, Superior
 	Runeword False
 	Ethereal True
 	Sockets 0, 5
@@ -2351,7 +2562,7 @@ Show
 # 4os phase blade (Passion)
 Show
     Type Phase Blade
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Sockets 4
 	SetStyle T5
@@ -2360,7 +2571,7 @@ Show
 Show
     Class Auric Shields
     Quality Elite
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Ethereal False
 	Sockets 0, 4
@@ -2370,7 +2581,7 @@ Show
 # 35@+, 3os sacred targe, sacred rondache or royal shield (dream)
 Show
     Type Sacred Targe, Sacred Rondache, Royal Shield
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Ethereal False
 	Sockets 3
@@ -2380,7 +2591,7 @@ Show
 # elite claws capable of 3os + greater talons with 3LS/venom (chaos/Plague)
 Show
     Class Hand to Hand, Hand to Hand 2
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Ethereal False
 	Sockets 0, 3
@@ -2390,7 +2601,7 @@ Show
 # 3os phase blade (lawbringer)
 Show
     Type Phase Blade
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Sockets 3
 	SetStyle T5
@@ -2417,7 +2628,7 @@ Show
 # 3 chant orb capable of 3os (plague)
 Show
     Class Orb
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Sockets 0, 3
     Stats "Enchant" = 3
@@ -2426,16 +2637,16 @@ Show
 # 3 enchant, 0os staff that gets 2 from Larzuk (leaf)
 Show
     Type Short Staff, Jo Staff, Walking Stick
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
-	Sockets 0, 2
+    Sockets 0
     Stats "Enchant" = 3
 	SetStyle T5
 
 # 3 enchant, 2os staff (leaf)
 Show
     Class Staff
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Sockets 2
     Stats "Enchant" = 3
@@ -2444,7 +2655,7 @@ Show
 # 15ED, 0/4os blade and great bows (merc faith)
 Show
     Type Blade Bow, Great Bow
-	Rarity < Magic
+	Rarity Normal, Superior
 	Runeword False
 	Sockets 0, 4
     Stats "Enhanced Damage" >= 15
@@ -2454,7 +2665,7 @@ Show
 Show
     Class Bow
     Quality Elite
-	Rarity < Magic
+	Rarity Normal, Superior
 	Runeword False
 	Sockets 4
     Stats "Enhanced Damage" >= 5
@@ -2463,7 +2674,7 @@ Show
 # 3 energy shield 4os staff (memory)
 Show
     Class Staff
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Sockets 4
     Stats "Energy Shield" = 3
@@ -2472,7 +2683,7 @@ Show
 # 3 energy shield 0os staff with max 4 sockets (memory)
 Show
     Type Gnarled Staff, Battle Staff, Cedar Staff, Gothic Staff, Elder Staff, Shillelagh
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Sockets 0
     Stats "Energy Shield" = 3
@@ -2481,7 +2692,7 @@ Show
 # Staff CTA Base: +3 Energy Shield
 Show
     Class Staff
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Sockets 5
     Stats "Energy Shield" = 3
@@ -2490,7 +2701,7 @@ Show
 # 15ED, 0/3os troll nest (dream)
 Show
     Type Troll Nest
-	Rarity < Magic
+	Rarity Normal, Superior
 	Runeword False
 	Ethereal False
 	Sockets 0, 3
@@ -2500,7 +2711,7 @@ Show
 # 15ED, 0/3os bone visage/diadem (dream)
 Show
     Type Bone Visage, Diadem
-	Rarity < Magic
+	Rarity Normal, Superior
 	Runeword False
 	Ethereal False
 	Sockets 0, 3
@@ -2510,7 +2721,7 @@ Show
 # Eth Colossus Sword 0/5os (death)
 Show
     Type Colossus Sword
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Ethereal True
 	Sockets 0, 5
@@ -2519,7 +2730,7 @@ Show
 # Eth Colossus Blade 5os (death)
 Show
     Type Colossus Blade
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Ethereal True
 	Sockets 5
@@ -2528,7 +2739,7 @@ Show
 # White wand base with 3 spear
 Show
     Class Wand
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
     Sockets 0, 2
     Stats "Bone Spear" = 3
@@ -2541,7 +2752,7 @@ Show
 # 0os monarch (spirit)
 Show
     Type Monarch
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Ethereal False
 	Sockets 0
@@ -2550,7 +2761,7 @@ Show
 # 0/4os Eth Oath Bases (Oath)
 Show
     Type Balrog Blade, Cryptic Sword, Feral Axe, Small Crescent, Conquest Sword, Highland Blade, Champion Sword
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Ethereal True
 	Sockets 0, 4
@@ -2559,7 +2770,7 @@ Show
 # 4os Eth Oath Bases (Oath)
 Show
     Type Berserker Axe, Colossus Sword, Colossus Blade, Scourge, Ettin Axe, War Spike, "Silver-edged Axe", Decapitator, Champion Axe, Glorious Axe
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Ethereal True
 	Sockets 4
@@ -2568,7 +2779,7 @@ Show
 # Low req 4os bow (harmony)
 Show
     Type Hunter's Bow, Long Bow, Composite Bow
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Sockets 4
 	SetStyle T6
@@ -2577,7 +2788,7 @@ Show
 Show
     Class Bow
     Quality Elite
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Sockets 4
 	SetStyle T6
@@ -2585,7 +2796,7 @@ Show
 # Paladin shields with all res (for beginning or smiters)
 Show
     Class Auric Shields
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Ethereal False
 	Sockets 0, 4
@@ -2595,7 +2806,7 @@ Show
 # 4os polearms (merc insight, golem insight)
 Show
     Class Polearm
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Sockets 4
 	SetStyle T6
@@ -2605,7 +2816,7 @@ Show
     Class Polearm
     Type != Bardiche
     Type != Lochaber Axe
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
     ItemLevel > 25
     ItemLevel < 41
@@ -2614,7 +2825,7 @@ Show
 
 Show
     Type Voulge, Bill, Colossus Voulge
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
     ItemLevel > 25
 	Sockets 0
@@ -2623,7 +2834,7 @@ Show
 # swords with exactly 4 sockets (spirit)
 Show
     Type Crystal Sword, Broad Sword, Long Sword
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Sockets 4
 	SetStyle T6
@@ -2631,7 +2842,7 @@ Show
 # swords that get 4 sockets from Larzuk (spirit)
 Show
     Type Broad Sword, Long Sword
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Sockets 0
     ItemLevel > 25
@@ -2639,7 +2850,7 @@ Show
 
 Show
     Type Crystal Sword
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Sockets 0
     ItemLevel > 25
@@ -2650,7 +2861,7 @@ Show
 Show
     Class Sword
     Quality Elite
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Ethereal True
 	Sockets 3
@@ -2659,7 +2870,7 @@ Show
 # eth elite swords that Larzuk for 3os (merc lawbringer)
 Show
     Type Mythical Sword, Legend Sword
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Ethereal True
 	Sockets 0
@@ -2668,7 +2879,7 @@ Show
 # 2os staff with at least 2 fireball (leaf)
 Show
     Class Staff
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Sockets 2
     Stats "Fire Ball" >= 2
@@ -2677,7 +2888,7 @@ Show
 # 3 nado, 0/3os druid pelt
 Show
     Class Pelt
-	Rarity < Magic
+	Rarity Normal
 	Runeword False
 	Sockets 0, 3
     ItemLevel > 25
@@ -2722,14 +2933,33 @@ Show
 #Comment to hide large charms
 Show
     Type Large Charm
+	CharacterLevel < 70
 
 #Show charms/rings
 Show
-    Type Small Charm, Grand Charm, Amulet, Ring
+    Type Small Charm, Grand Charm, Amulet
+	
+Show
+	Type Ring
+	Rarity Magic
+	CharacterLevel < 70
+
+Show
+	Type Ring
+	Rarity != Magic
 
 #Show any Set, Rare, Unique, Crafted, Tempered
 Show
-    Rarity Set, Rare, Unique, Crafted, Tempered
+    Rarity Set, Unique, Crafted, Tempered
+
+Show
+	Quality > Normal
+	Rarity Rare
+	
+Show
+	Quality = Normal
+	Rarity Rare
+	SetStyle T7
 
 #Show all runeword
 Show
@@ -2745,22 +2975,98 @@ Show
     Type "Khalim's Flail", "Khalim's Will"
     SetName {Gold}{Name}
 
-#show all types of potions
+#show ressource recovery potions
 Show
-    Class Potion
+	Class Rejuv Potion
+	
+Show
+	Class Healing Potion
+	CharacterLevel <= 15
+	
+Show
+	Class Healing Potion
+	Code != hp1
+	CharacterLevel < 65
 
+Show
+	Class Healing Potion
+	Code hp5
+	CharacterLevel >= 65
+	
+Show
+	Class Mana Potion
+	CharacterLevel <= 20
+	
+Show
+	Class Mana Potion
+	Code != mp1
+	CharacterLevel < 80
+
+Show
+	Class Mana Potion
+	Code mp5
+	CharacterLevel >= 80
+
+#show status recovery potions	
+Show
+    Type "Antidote Potion"
+
+Show
+	Type "Thawing Potion"
+	CharacterLevel < 70
+
+#show stamina potion if character level is below 20
+Show
+	Type "Stamina Potion"
+	CharacterLevel <= 20
+	
 #show scrolls
 Show
-    Type Scroll of Town Portal, Scroll of Identify
+    Type Scroll of Town Portal
+	CharacterLevel < 70
+
+Show	
+	Type Scroll of Identify
+	CharacterLevel < 70
 
 #show keys
 Show
     Type Key
+	PlayerClass != Assassin
+	CharacterLevel < 20
+	Price = 22
+	SetName Key{Gray}(1)
 
-#show arrows and bolts if you are an amazon
 Show
-    Type Arrows, Bolts
-    PlayerClass Amazon
+    Type Key
+	PlayerClass != Assassin
+	CharacterLevel < 30
+	Price = 44
+	SetName K{Gray}(2)
+
+Show
+    Type Key
+	PlayerClass != Assassin
+	CharacterLevel < 60
+	Price = 66
+	SetName K(3)
+
+Show
+    Type Key
+	PlayerClass != Assassin
+	Price = 88
+	SetName K(4)
+	
+Show
+    Type Key
+	PlayerClass != Assassin
+	Price > 88
+	SetName K{Gold}(5+)
+
+#show arrows and bolts an amazon
+#Show
+#    Type Arrows, Bolts
+#    PlayerClass Amazon
 
 ######
 # END Misc

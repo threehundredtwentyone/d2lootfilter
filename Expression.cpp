@@ -1,5 +1,6 @@
 #include "Expression.h"
 #include <format>
+#include <stdexcept>
 #include <sstream>
 #include <algorithm>
 #include "D2Ptrs.h"
@@ -107,7 +108,7 @@ int32_t Binary::Evaluate(Unit* pItem) const {
     case Token::PLUS: ret = left + right; break;
     case Token::MINUS: ret = left - right; break;
     case Token::MULTIPLY: ret = left * right; break;
-    case Token::DIVIDE: ret = left / right; break;
+    case Token::DIVIDE: ret = right ? static_cast<int32_t>(static_cast<int64_t>(left) / right) : 0; break;
     default:
         break;
         //error..
@@ -220,7 +221,7 @@ void Variable::SetValue(int32_t v) {
 void Variable::SetVariables(uint32_t nLineNumber, const utility::string_umap<std::wstring, int32_t>& variables) {
     if (auto search = variables.find(m_Variable); search != variables.end()) {
         SetValue(search->second);
-    } else if(m_Variable.length() > 0) {
+    } else if (!m_Func && !m_Variable.empty()) {
         ERROR_LOG(std::format(L"Rule {}: Uses an undefined variable \"{}\"", nLineNumber, m_Variable));
     }
 }
@@ -250,11 +251,11 @@ int32_t Call::EvaluateChargedSkill(Unit* pItem, Stat stat, const std::vector<int
     int32_t layer = 0;
     if (args.size() > 0) layer = args[0];
     StatsArray arr = pStatList->Stats;
-    for (uint8_t i = 0; i < arr.nStatCount; i++) {
+    for (size_t i = 0; i < arr.nStatCount; i++) {
         UnitStat stat = arr.pStat[i];
         if (stat.nStat == static_cast<uint16_t>(Stat::ITEM_CHARGED_SKILL)
             && (stat.nLayer >> 6) == layer) {
-            int32_t level = stat.nStat & 0x3F;
+            int32_t level = stat.nLayer & 0x3F;
             value = (level > value) ? level : value;
         }
     }
@@ -268,7 +269,7 @@ int32_t Call::EvaluateStat(Unit* pItem, Stat stat, const std::vector<int32_t>& a
     if (stat == Stat::ITEM_MAXDAMAGE_PERCENT
         || stat == Stat::ITEM_MINDAMAGE_PERCENT) {
         auto pStatList = D2COMMON_STATLIST_GetStatListFromUnitStateOrFlag(pItem, NULL, 0x40);
-        return D2COMMON_STATLIST_GetStatValue(pStatList, stat, layer);
+        return pStatList ? D2COMMON_STATLIST_GetStatValue(pStatList, stat, layer) : 0;
     }
     if (stat == Stat::HITPOINTS
         || stat == Stat::MAXHP
@@ -293,18 +294,7 @@ int32_t Call::Evaluate(Unit* pItem) const {
         int32_t statId = args[0];
         args.erase(args.begin());
         auto stat = static_cast<Stat>(statId);
-        int32_t value = EvaluateStat(pItem, stat, args);
-        if (stat == Stat::HITPOINTS
-            || stat == Stat::MAXHP
-            || stat == Stat::MANA
-            || stat == Stat::MAXMANA
-            || stat == Stat::STAMINA
-            || stat == Stat::MAXSTAMINA
-            || stat == Stat::ITEM_HP_PERLEVEL
-            || stat == Stat::ITEM_MANA_PERLEVEL) {
-            value = value >> 8;
-        }
-        return value;
+        return EvaluateStat(pItem, stat, args);
     }
     case Token::CLASS:
         return EvaluateClass(pItem, args);
@@ -319,17 +309,12 @@ int32_t Call::Evaluate(Unit* pItem) const {
         //by default we exclude 0s in min and max because a stat that doesn't exist on an item
         //will return 0 for the stat value. MinIn (min inclusive) will include zeros.
     case Token::MAX:
-        return *std::ranges::max_element(args, [](int32_t o1, int32_t o2) {
-            return o1 != 0 && o2 != 0 ? o1 > o2 : false;
-            });
     case Token::MIN:
-        return *std::ranges::min_element(args, [](int32_t o1, int32_t o2) {
-            return o1 != 0 && o2 != 0 ? o1 < o2 : false;
-            });
+        std::erase(args, 0);
+        if (args.empty()) return 0;
+        return m_Func == Token::MAX ? (std::ranges::max)(args) : (std::ranges::min)(args);
     case Token::MININ:
-        return *std::ranges::min_element(args, [](int32_t o1, int32_t o2) {
-            return o1 < o2;
-            });
+        return (std::ranges::min)(args);
     default:
         return 0;
         //throw error?
@@ -416,7 +401,7 @@ std::wstring_view Tokenizer::ParseQuotedVariable(const wchar_t*& expression) con
         s += 1;
     }
     if (*expression != '"') {
-        //throw error. unquoted string variable
+        throw std::invalid_argument("Unterminated quoted variable");
     }
     expression += 1;
     return std::wstring_view(expression - s, s - 1);
@@ -424,7 +409,7 @@ std::wstring_view Tokenizer::ParseQuotedVariable(const wchar_t*& expression) con
 
 std::wstring_view Tokenizer::ParseDigit(const wchar_t*& expression) const {
     int s = 0;
-    while (std::isdigit(*expression) && !IsNull(*expression)) {
+    while (iswdigit(*expression) && !IsNull(*expression)) {
         expression += 1;
         s += 1;
     }
@@ -469,7 +454,7 @@ void Tokenizer::Tokenize(const wchar_t*& expression) {
         else if (iswalpha(*expression)) { m_Tokens.emplace_back(Token::VARIABLE, ParseVariable(expression)); }
         else if (iswspace(*expression)) { expression++; }
         else {
-            //error...
+            throw std::invalid_argument("Unexpected character");
         }
     }
 }
@@ -491,7 +476,12 @@ const TokenizerToken& Tokenizer::Previous() const {
 }
 
 const TokenizerToken& Tokenizer::Peek() const {
+    if (m_Current >= m_Tokens.size()) throw std::invalid_argument("Missing value");
     return m_Tokens.at(m_Current);
+}
+
+void Tokenizer::RequireEnd() const {
+    if (m_Current != m_Tokens.size()) throw std::invalid_argument("Unexpected trailing tokens");
 }
 
 void Tokenizer::Reset() {
@@ -504,11 +494,10 @@ void Tokenizer::Insert(const TokenizerToken& t) {
 
 std::unique_ptr<Expression> Parser::_finishCall(Tokenizer& t, Token call) {
     std::vector<std::unique_ptr<Expression>> arguments;
-    while (!t.Match(Token::RIGHT_PAREN)) {
-        do {
-            arguments.push_back(std::move(_expression(t)));
-        } while (t.Match(Token::COMMA));
-    }
+    do {
+        arguments.push_back(_expression(t));
+    } while (t.Match(Token::COMMA));
+    if (!t.Match(Token::RIGHT_PAREN)) throw std::invalid_argument("Expected closing parenthesis");
     return std::make_unique<Call>(call, std::move(arguments));
 }
 
@@ -539,8 +528,7 @@ std::unique_ptr<Expression> Parser::_primary(Tokenizer& t, Variable* lhs) {
             return _finishCall(t, call);
         }
     }
-    return nullptr;
-    //throw error. one of the above should of been matched
+    throw std::invalid_argument("Expected expression");
 }
 
 std::unique_ptr<Expression> Parser::_unary(Tokenizer& t, Variable* lhs) {
@@ -590,7 +578,7 @@ std::unique_ptr<Expression> Parser::_comparison(Tokenizer& t, Variable* lhs) {
                 expr = std::make_unique<In>(std::move(expr), std::move(min), std::move(max), op.GetTokenType());
             }
             else {
-                //throw error...
+                throw std::invalid_argument("Expected range");
             }
         }
     }
@@ -635,6 +623,7 @@ std::unique_ptr<Expression> Parser::_expression(Tokenizer& t, Variable* lhs) {
 std::unique_ptr<Expression> Parser::Parse(const wchar_t* expression) {
     Tokenizer tokenizer{ expression };
     std::unique_ptr<Expression> expr = _expression(tokenizer);
+    tokenizer.RequireEnd();
     return expr;
 }
 
@@ -653,6 +642,7 @@ std::unique_ptr<Expression> Parser::Parse(const wchar_t* expression, Variable* l
         }
         list->Push(std::move(_expression(tokenizer, lhs)));
     } while (tokenizer.Match(Token::COMMA));
+    tokenizer.RequireEnd();
     return list;
 }
 
@@ -660,5 +650,7 @@ std::unique_ptr<Expression> Parser::ParseCall(const wchar_t* args, Token func) {
     std::wstring formatted = std::format(L"({})", args);
     Tokenizer tokenizer{ formatted.c_str() };
     tokenizer.Insert(TokenizerToken(func));
-    return _expression(tokenizer);
+    auto expr = _expression(tokenizer);
+    tokenizer.RequireEnd();
+    return expr;
 }

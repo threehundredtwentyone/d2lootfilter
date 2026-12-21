@@ -26,11 +26,6 @@ private:
 	std::vector<std::unique_ptr<Action>> ParseActions(std::vector<std::wstring>& lines);
 	void ReadSettings();
 	void InitalizeConditionVariables();
-	void InitializeTypesCodesAndRunes();
-	void InitializeClass();
-	void InitializeRaritiesAndQualities();
-	void InitializeOther();
-	void InitalizeActionVariables();
 public:
 	friend class ItemFilter;
 

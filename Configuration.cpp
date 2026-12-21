@@ -98,20 +98,32 @@ void Configuration::LoadSettings() {
 	DEBUG_LOG(std::format(L"Rules parsed in {}ms\n", ms_int.count()));
 }
 
+static void ReportParseError(uint32_t line, const std::logic_error& error) {
+	std::string message = error.what();
+	ERROR_LOG(std::format(L"Rule {} skipped: {}", line, std::wstring(message.begin(), message.end())));
+}
+
 void Configuration::HandleToken(uint32_t lineNumber, std::vector<std::wstring>& lines) {
 	if (lines.empty())
 		return;
 	std::wstring line = lines[0]; lines.erase(lines.begin());
-	if (line.compare(0, 5, STYLE_STR) == 0) {
-		std::wstring style = line.substr(5);
-		style = trim(style);
-		GlobalStyles[style] = ParseActions(lines);
-	}
-	else {
-		if (auto [rule, result] = GlobalRules.try_emplace(lineNumber, ParseRule(lineNumber, lines)); result) {
-			rule->second.AddAction(line.compare(0, 4, SHOW_STR) == 0 ? ShowAction::MakeInstance() : HideAction::MakeInstance());
+	try {
+		if (line.compare(0, 5, STYLE_STR) == 0) {
+			std::wstring style = line.substr(5);
+			style = trim(style);
+			GlobalStyles[style] = ParseActions(lines);
 		}
+		else {
+			if (auto [rule, result] = GlobalRules.try_emplace(lineNumber, ParseRule(lineNumber, lines)); result) {
+				rule->second.AddAction(line.compare(0, 4, SHOW_STR) == 0 ? ShowAction::MakeInstance() : HideAction::MakeInstance());
+			}
+		}
+	} catch (const std::logic_error& error) {
+		ReportParseError(lineNumber, error);
+		lines.clear();
+		return;
 	}
+	if (!lines.empty()) GlobalRules.erase(lineNumber);
 	for (const auto& line : lines) {
 		ERROR_LOG(std::format(L"Rule {}: Error parsing {}.", lineNumber, line));
 	}
@@ -132,7 +144,7 @@ Rule Configuration::ParseRule(uint32_t lineNumber, std::vector<std::wstring>& li
 std::vector<std::unique_ptr<Condition>> Configuration::ParseConditions(std::vector<std::wstring>& lines) {
 	std::vector<std::unique_ptr<Condition>> items;
 	lines.erase(std::remove_if(lines.begin(), lines.end(), [&items](std::wstring_view line) {
-		size_t pos = (std::min)(line.find_first_of(L' '), line.length());
+		size_t pos = (std::min)(line.find_first_of(L" \t"), line.length());
 		if (auto condition = ConditionFactory::MakeInstance(line.substr(0, pos), trim(line.substr(pos)))) {
 			items.push_back(std::move(condition));
 			return true;
@@ -145,7 +157,7 @@ std::vector<std::unique_ptr<Condition>> Configuration::ParseConditions(std::vect
 std::vector<std::unique_ptr<Action>> Configuration::ParseActions(std::vector<std::wstring>& lines) {
 	std::vector<std::unique_ptr<Action>> items;
 	lines.erase(std::remove_if(lines.begin(), lines.end(), [&items](std::wstring_view line) {
-		size_t pos = (std::min)(line.find_first_of(L' '), line.length());
+		size_t pos = (std::min)(line.find_first_of(L" \t"), line.length());
 		if (auto action = ActionFactory::MakeInstance(line.substr(0, pos), trim(line.substr(pos)))) {
 			items.push_back(std::move(action));
 			return true;
@@ -157,45 +169,6 @@ std::vector<std::unique_ptr<Action>> Configuration::ParseActions(std::vector<std
 
 //init any constants used in rules i.e. item names/skill names
 void Configuration::InitalizeConditionVariables() {
-	//replace any variables used in the filter. i.e. item names/codes/rune numbers/etc...
-	InitializeTypesCodesAndRunes();
-	InitializeClass();
-	InitializeRaritiesAndQualities();
-	InitializeOther();
-	InitalizeActionVariables();
-
-	/*
-	for (auto &rule : GlobalRules) {
-		for (auto& condition : rule->GetConditions()) {
-			Logger::Info("%s\n", condition->ToString().c_str());
-		}
-	}
-	*/
-}
-
-void Configuration::InitalizeActionVariables() {
-	utility::string_umap<std::wstring, int32_t> variables;
-	for (auto& rule : GlobalRules) {
-		for (auto& action : rule.second.GetActions()) {
-			switch (action->GetType()) {
-			default:
-				action->Initialize(rule.first, variables);
-				break;
-			}
-		}
-	}
-	for (auto& style : GlobalStyles) {
-		for (auto& action : style.second) {
-			switch (action->GetType()) {
-			default:
-				action->Initialize(0, variables);
-				break;
-			}
-		}
-	}
-}
-
-void Configuration::InitializeTypesCodesAndRunes() {
 	static utility::string_umap<std::wstring, int32_t> names;
 	static utility::string_umap<std::wstring, int32_t> codes;
 	static utility::string_umap<std::wstring, int32_t> runes;
@@ -236,96 +209,40 @@ void Configuration::InitializeTypesCodesAndRunes() {
 		}
 	}
 
-	for (auto& rule : GlobalRules) {
-		for (auto& condition : rule.second.GetConditions()) {
-			switch (condition->GetType()) {
-			case ConditionType::TYPE:
-				condition->Initialize(rule.first, names);
-				break;
-			case ConditionType::CODE:
-				condition->Initialize(rule.first, codes);
-				break;
-			case ConditionType::RUNE:
-				condition->Initialize(rule.first, runes);
-				break;
-			case ConditionType::PLAYERCLASS:
-				condition->Initialize(rule.first, classNames);
-				break;
-			default:
-				break;
-			}
+	const utility::string_umap<std::wstring, int32_t> empty;
+	for (auto it = GlobalStyles.begin(); it != GlobalStyles.end();) {
+		try {
+			for (auto& action : it->second) action->Initialize(0, empty);
+			++it;
+		} catch (const std::logic_error& error) {
+			ERROR_LOG(std::format(L"Invalid style: {}", it->first));
+			ReportParseError(0, error);
+			it = GlobalStyles.erase(it);
 		}
 	}
-}
-
-
-void Configuration::InitializeClass() {
-	for (auto& rule : GlobalRules) {
-		for (auto& condition : rule.second.GetConditions()) {
-			switch (condition->GetType()) {
-			case ConditionType::CLASS:
-				condition->Initialize(rule.first, ItemTypes);
-				break;
-			default:
-				break;
+	for (auto it = GlobalRules.begin(); it != GlobalRules.end();) {
+		const auto line = it->first;
+		try {
+			for (auto& condition : it->second.GetConditions()) {
+				const auto* variables = &empty;
+				switch (condition->GetType()) {
+				case ConditionType::TYPE: variables = &names; break;
+				case ConditionType::CODE: variables = &codes; break;
+				case ConditionType::RUNE: variables = &runes; break;
+				case ConditionType::PLAYERCLASS: variables = &classNames; break;
+				case ConditionType::CLASS: variables = &ItemTypes; break;
+				case ConditionType::RARITY: variables = &Rarities; break;
+				case ConditionType::QUALITY: variables = &Qualities; break;
+				case ConditionType::AREA_LEVEL: throw std::invalid_argument("AreaLevel is not implemented");
+				default: break;
+				}
+				condition->Initialize(line, *variables);
 			}
-		}
-	}
-}
-
-void Configuration::InitializeRaritiesAndQualities() {
-	for (auto& rule : GlobalRules) {
-		for (auto& condition : rule.second.GetConditions()) {
-			switch (condition->GetType()) {
-			case ConditionType::RARITY:
-				condition->Initialize(rule.first, Rarities);
-				break;
-			case ConditionType::QUALITY:
-				condition->Initialize(rule.first, Qualities);
-				break;
-			default:
-				break;
-			}
-		}
-	}
-}
-
-
-void Configuration::InitializeOther() {
-	const utility::string_umap<std::wstring, int32_t> variables;
-
-	for (auto& rule : GlobalRules) {
-		for (auto& condition : rule.second.GetConditions()) {
-			switch (condition->GetType()) {
-			case ConditionType::STATS:
-			case ConditionType::ETHEREAL:
-			case ConditionType::RUNEWORD:
-			case ConditionType::PREFIX:
-			case ConditionType::SUFFIX:
-			case ConditionType::ITEM_LEVEL:
-			case ConditionType::AREA_LEVEL:
-			case ConditionType::CHARACTER_LEVEL:
-			case ConditionType::DIFFICULTY:
-			case ConditionType::ID:
-			case ConditionType::GOLD:
-			case ConditionType::DEFENSE:
-			case ConditionType::ARMOR:
-			case ConditionType::WEAPON:
-			case ConditionType::PRICE:
-			case ConditionType::QUANTITY:
-			case ConditionType::MODE:
-			case ConditionType::IDENTIFIED:
-			case ConditionType::SOCKETS:
-			case ConditionType::WIDTH:
-			case ConditionType::HEIGHT:
-			case ConditionType::RANDOM:
-			case ConditionType::OWNED:
-			case ConditionType::HASWEIGHT:
-				condition->Initialize(rule.first, variables);
-				break;
-			default:
-				break;
-			}
+			for (auto& action : it->second.GetActions()) action->Initialize(line, empty);
+			++it;
+		} catch (const std::logic_error& error) {
+			ReportParseError(line, error);
+			it = GlobalRules.erase(it);
 		}
 	}
 }

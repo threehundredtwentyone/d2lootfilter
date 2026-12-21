@@ -255,13 +255,8 @@ void PriceCondition::Initialize(uint32_t nLineNumber, const utility::string_umap
 };
 
 bool QuantityCondition::Evaluate(Unit* pItem) {
-	Unit* pPlayer = D2CLIENT_GetPlayerUnit();
-	if (pItem != NULL && pPlayer != NULL) {
-		int nQuantity = D2COMMON_ITEMS_GetTransactionCost(pPlayer, pItem, D2CLIENT_GetDifficulty(), D2CLIENT_GetQuestFlags(), 0x201, 1);
-		m_Left.SetValue(nQuantity);
-		return m_Expression->Evaluate(pItem);
-	}
-	return false;
+	m_Left.SetValue(D2COMMON_STATLIST_GetUnitStatUnsigned(pItem, Stat::QUANTITY, 0));
+	return m_Expression->Evaluate(pItem);
 }
 
 void QuantityCondition::Initialize(uint32_t nLineNumber, const utility::string_umap<std::wstring, int32_t>& variables) {
@@ -270,7 +265,8 @@ void QuantityCondition::Initialize(uint32_t nLineNumber, const utility::string_u
 };
 
 bool ModeCondition::Evaluate(Unit* pItem) {
-	return false;
+	m_Left.SetValue(static_cast<int32_t>(pItem->eItemAnimMode));
+	return m_Expression->Evaluate(pItem);
 }
 
 void ModeCondition::Initialize(uint32_t nLineNumber, const utility::string_umap<std::wstring, int32_t>& variables) {
