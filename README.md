@@ -116,6 +116,7 @@ The operators are as followed. If no operator is specified `=` is implied.
 | Identified `<Boolean>` | Boolean True or False |
 | Armor `<Boolean>` | Boolean True or False. True if item is any armor. |
 | Weapon `<Boolean>` | Boolean True or False. True if item is any weapon. |
+| Quantity `<Operator> <Number>` | Current stack count, e.g. `Quantity >= 10` |
 | Sockets `<Operator> <Number>` | Number of sockets |
 | Width `<Operator> <Number>` | Width of item in inventory |
 | Height `<Operator> <Number>` | Height of item in inventory |
@@ -143,7 +144,7 @@ e.x. `Max(Stat(39), Stat(43), Stat(41), Stat(45)) > 0` can be used to filter the
 ### Actions
 
 * Name and Description can use the following color tokens. `{White}`, `{Red}`, `{Green}`, `{Blue}`, `{Gold}`, `{Gray}`, `{Black}`, `{Tan}`, `{Orange}`, `{Yellow}`, `{Purple}`, `{Dark Green}`.
-* Name and Description can use the following special tokens: `{Price}` (Item Price), `{Sockets}` (Number of sockets)
+* Name and Description can use the following special tokens: `{Price}` (Item Price), `{Sockets}` (Number of sockets), `{Quantity}` (current stack count, e.g. `SetName {Name} [{Quantity}]`). This displays the count without changing it.
 
 | Name | Valid Values |
 |-|-|

@@ -14,9 +14,12 @@ static void __stdcall draw(uint32_t, uint32_t, uint32_t, uint32_t, uint8_t color
 static Unit* __fastcall lookup(uint32_t id, UnitType type) {
     return type == UnitType::ITEM && id == item.dwUnitId ? live : nullptr;
 }
+static uint32_t quantity = 17;
+static BOOL __stdcall noType(Unit*, ItemType) { return FALSE; }
+static Unit* __stdcall noPlayer() { return nullptr; }
 static uint32_t __stdcall statValue(const Unit*, Stat stat, uint16_t) {
     if (stat == Stat::MAXHP) return 42 << 8;
-    if (stat == Stat::QUANTITY) return 17;
+    if (stat == Stat::QUANTITY) return quantity;
     return 0;
 }
 static void __stdcall report(const wchar_t* text, TextColor) {
@@ -105,6 +108,37 @@ int main(int argc, char** argv) {
     assert(errors == 2 && GlobalRules.size() == 1 && GlobalRules.at(5).Evaluate(&item));
     item.eItemAnimMode = ItemAnimationMode::BODY;
     assert(!GlobalRules.at(5).Evaluate(&item));
+    static ItemData itemData{};
+    item.pItemData = &itemData;
+    D2COMMON_ITEMS_CheckItemTypeId = noType;
+    D2CLIENT_GetPlayerUnit = noPlayer;
+    item.eItemAnimMode = ItemAnimationMode::GROUND;
+    std::ofstream("item.filter") << "Show\n Quantity >= 10\n SetName {Name} [{Quantity}]\n SetDescription {Description}{Newline}Menge {Quantity}\n";
+    config.LoadSettings();
+    assert(errors == 2 && GlobalRules.size() == 1);
+    // Only the initial item packet runs rules. Later stack changes have no move packet.
+    Unit* hover = &item;
+    D2CLIENT_GetHoverItem = &hover;
+    quantity = 0;
+    ItemFilter::RunRules(&item);
+    for (auto count : {0u, 1u, 9u, 10u, 17u, 250u, 249u, 10u, 9u, 0u}) {
+        quantity = count;
+        wchar_t name[125] = L"Stack";
+        wchar_t desc[2048] = L"Info";
+        if (count % 2) ItemFilter::GetItemDesc(desc);
+        ItemFilter::HandleItemName(&item, name, 125);
+        if (!(count % 2)) ItemFilter::GetItemDesc(desc);
+        assert(name == (count >= 10 ? L"Stack [" + std::to_wstring(count) + L"]" : std::wstring(L"Stack")));
+        assert(desc == (count >= 10 ? L"Info\nMenge " + std::to_wstring(count) : std::wstring(L"Info")));
+        const auto& result = ITEM_ACTIONS.at(item.dwUnitId);
+        assert(result.bItemNameSet == (count >= 10));
+        assert(result.bItemDescSet == (count >= 10));
+        if (count >= 10) {
+            assert(result.wsItemName == L"{Name} [" + std::to_wstring(count) + L"]");
+            assert(result.wsItemDesc == L"{Description}\nMenge " + std::to_wstring(count));
+        }
+    }
+    std::wcout << L"Quantity checks passed" << std::endl;
     std::wcout << L"Regression tests passed" << std::endl;
     if (argc > 1) {
         std::filesystem::copy_file(argv[1], "item.filter", std::filesystem::copy_options::overwrite_existing);

@@ -8,6 +8,7 @@
 
 
 struct ActionResult {
+	uint32_t nEvaluatedQuantity = 0;
 	std::vector<uint32_t> vMatchedRules;
 
 	bool bHide = false;

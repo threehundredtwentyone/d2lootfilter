@@ -177,6 +177,7 @@ void ItemFilter::ReloadFilter() {
 void ItemFilter::RunRules(Unit* pItem) {
 	trackedItems[pItem] = pItem->dwUnitId;
 	auto& result = ITEM_ACTIONS[pItem->dwUnitId] = ActionResult{};
+	result.nEvaluatedQuantity = D2COMMON_STATLIST_GetUnitStatUnsigned(pItem, Stat::QUANTITY, 0);
 
 	for (auto& entry : GlobalRules) {
 		Rule* rule = &entry.second;
@@ -259,8 +260,19 @@ BOOL __stdcall ItemFilter::GetItemName(Unit* pItem, wchar_t* pBuffer, uint32_t d
 	return ret;
 }
 
+// Stack updates can arrive without a move packet. Check before testing any
+// action flags, since a quantity threshold can enable a previously unmatched rule.
+static bool HasCurrentDisplayActions(Unit* pItem) {
+	if (!ItemFilter::HasActions(pItem)) return false;
+	if (ITEM_ACTIONS.at(pItem->dwUnitId).nEvaluatedQuantity !=
+		D2COMMON_STATLIST_GetUnitStatUnsigned(pItem, Stat::QUANTITY, 0)) {
+		ItemFilter::RunRules(pItem);
+	}
+	return true;
+}
+
 void __stdcall ItemFilter::HandleItemName(Unit* pItem, wchar_t* pBuffer, uint32_t dwSize) {
-	if (HasActions(pItem)
+	if (HasCurrentDisplayActions(pItem)
 		&& ITEM_ACTIONS[pItem->dwUnitId].bItemNameSet) {
 		std::wstring copy = ITEM_ACTIONS[pItem->dwUnitId].wsItemName;
 		replace(copy, L"{Name}", pBuffer);
@@ -270,7 +282,7 @@ void __stdcall ItemFilter::HandleItemName(Unit* pItem, wchar_t* pBuffer, uint32_
 
 void __stdcall ItemFilter::GetItemDesc(wchar_t* pBuffer) {
 	Unit* pItem = *D2CLIENT_GetHoverItem;
-	if (HasActions(pItem)
+	if (HasCurrentDisplayActions(pItem)
 		&& ITEM_ACTIONS[pItem->dwUnitId].bItemDescSet) {
 		std::wstring copy = ITEM_ACTIONS[pItem->dwUnitId].wsItemDesc;
 		replace(copy, L"{Description}", pBuffer);
@@ -442,7 +454,7 @@ void __stdcall ItemFilter::DrawInventoryItemRect(Unit* pItem, uint32_t nXStart, 
 	//0x08: red, 0xea: blue, 0x76: green.
 	if ((nPaletteIndex == 0xEA || nPaletteIndex == 0x8A)
 		&& IsTrackedItem(pItem)
-		&& HasActions(pItem)) {
+		&& HasCurrentDisplayActions(pItem)) {
 		nPaletteIndex = ITEM_ACTIONS[pItem->dwUnitId].bInvBackgroundPaletteIndexSet ? ITEM_ACTIONS[pItem->dwUnitId].nInvBackgroundPaletteIndex : nPaletteIndex;
 	}
 	//call original
