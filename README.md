@@ -10,6 +10,8 @@ d2lootfilter is a plugin that can be used with [PlugY](http://plugy.free.fr/en/i
 * [Conditions](#Conditions)
     * [Item modes](#item-modes)
     * [Live inventory filters](#live-inventory-filters)
+        * [Belt potions](#belt-potions)
+        * [Scrolls and tomes](#scrolls-and-tomes)
     * [Stats](#Stats)
 * [Actions](#Actions)
 * [Styles](#Styles)
@@ -120,8 +122,8 @@ The operators are as followed. If no operator is specified `=` is implied.
 | Weapon `<Boolean>` | Boolean True or False. True if item is any weapon. |
 | Quantity `<Operator> <Number>` | Current stack count, e.g. `Quantity >= 10` |
 | MaxQuantity `<Operator> <Number>` | Stack capacity including bonuses, capped at 511. Zero for non-stackable items. |
-| InventoryQuantity `<Operator> <Number>` | Total quantity in matching backpack stacks. |
-| InventoryMaxQuantity `<Operator> <Number>` | Total capacity of those existing stacks, excluding empty slots. |
+| InventoryQuantity `<Operator> <Number>` | Count in matching backpack stacks, [belt columns](#belt-potions) for potions or [tomes](#scrolls-and-tomes) for scrolls. |
+| InventoryMaxQuantity `<Operator> <Number>` | Capacity of the same stacks, belt columns or tomes. Empty belt columns and unused backpack slots are excluded. |
 | Mode `<Operator> <Number>` | Current state of the item being evaluated. See [Item modes](#item-modes). |
 | Sockets `<Operator> <Number>` | Number of sockets |
 | Width `<Operator> <Number>` | Width of item in inventory |
@@ -163,8 +165,8 @@ Hide
     Type Key
 ```
 
-Use `/stackcheck` to see the number of inventory checks, the current key count,
-the last matching rule line and the visibility flags for up to three ground keys.
+Use `/stackcheck` to see the number of inventory checks, current totals,
+the last matching rule line and visibility flags for up to three keys, scrolls or potions on the ground.
 At 12 keys the example should report `Hide | NoDraw true | LOS false`. When
 showing a key again, the game determines line of sight. A key out of sight may
 still report `LOS false`. Backpack updates are grouped on the next UI or player
@@ -172,10 +174,56 @@ frame, with a 100 ms fallback for changes without an item event. An unchanged
 backpack skips the full traversal of live items.
 This command does not reload the filter. Debug mode forces hidden items to be visible.
 
-Backpack totals include all stacks of the same base item, including the evaluated
+For ordinary stacks, backpack totals include all stacks of the same base item, including the evaluated
 stack if it is in the backpack. They exclude equipment, belt, cube, stash and
 cursor. Both totals are zero if there is no matching stack. Matching base items
-are not necessarily interchangeable. Scrolls and tomes have different base items.
+are not necessarily interchangeable.
+
+#### Belt potions
+
+For potions, `InventoryQuantity` counts matching potions in belt columns whose
+bottom slot holds the same potion family. `InventoryMaxQuantity` adds the empty
+slots in those columns. Empty columns are reserved. Other items occupying slots
+do not count as free space. Potions in the backpack are ignored.
+
+All healing grades share a family, as do all mana grades and both rejuvenation
+grades. Stamina, antidote and thawing potions each have their own family.
+Capacity uses standard Diablo II belt sizes. A column with three healing
+potions and one free slot gives 3/4. Without a matching column both values
+are zero. Consuming the last potion therefore hides that family.
+
+Place this block before your other potion rules. When there is room, later
+rules still determine which grades are shown. Both values also work in
+`SetName` and `SetDescription`.
+
+```text
+Hide
+    Code hp1, hp2, hp3, hp4, hp5, mp1, mp2, mp3, mp4, mp5, rvs, rvl, vps, yps, wms
+    InventoryQuantity >= InventoryMaxQuantity
+```
+
+#### Scrolls and tomes
+
+For a Town Portal scroll (`tsc`), inventory conditions and placeholders use the
+contents and capacities of all Town Portal tomes (`tbk`) in the backpack.
+An Identify scroll (`isc`) uses Identify tomes (`ibk`) only. Loose scrolls do
+not count. `Quantity` and `MaxQuantity` still refer to the item itself.
+
+Put these rules before other scroll rules to show each scroll only when at
+least one matching tome has room. With no tome the comparison is 0 < 0, so
+the scroll is hidden. An empty tome has capacity and accepts scrolls.
+
+```text
+Show
+    Code tsc, isc
+    InventoryQuantity < InventoryMaxQuantity
+    SetName {Name} [{InventoryQuantity}/{InventoryMaxQuantity}]
+
+Hide
+    Code tsc, isc
+```
+
+#### Ordinary stacks
 
 To display both the individual stack and the backpack total, use this separate example.
 
@@ -266,7 +314,7 @@ The filter has a few in-game commands for changing settings.
 | Command | Description |
 |-|-|
 | `/reload` | Reloads your filter. |
-| `/stackcheck` | Reports backpack updates and ground key visibility. See [Live inventory filters](#live-inventory-filters). |
+| `/stackcheck` | Reports inventory updates and ground key, scroll or potion visibility. See [Live inventory filters](#live-inventory-filters). |
 | `/debug` | Toggles debugging. |
 | `/test <number>` | Tests a specific rule (by line number) against your currently hovered mouse item. |
 | `/filterlevel <number>` | Change the filter level. |

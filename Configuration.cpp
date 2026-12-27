@@ -169,6 +169,7 @@ std::vector<std::unique_ptr<Action>> Configuration::ParseActions(std::vector<std
 
 //init any constants used in rules i.e. item names/skill names
 void Configuration::InitalizeConditionVariables() {
+	IndexInventoryItems();
 	static utility::string_umap<std::wstring, int32_t> names;
 	static utility::string_umap<std::wstring, int32_t> codes;
 	static utility::string_umap<std::wstring, int32_t> runes;

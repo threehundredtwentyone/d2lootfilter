@@ -324,7 +324,7 @@ static bool HasCurrentDisplayActions(Unit* pItem) {
 	// Compare once per sample, never walk the backpack from a drawing loop.
 	if (cached.inventoryStacks && cached.inventoryCheck != stackChecks) {
 		cached.inventoryCheck = stackChecks;
-		const auto totals = TotalsFor(previousBag, pItem->dwLineId);
+		const auto totals = TotalsFor(previousBag, InventoryLine(pItem->dwLineId));
 		if (*cached.inventoryStacks != totals) {
 			ItemFilter::RunRules(pItem, &totals);
 			return true;
@@ -366,8 +366,9 @@ void ItemFilter::RefreshStackRules() {
 	if (bag == previousBag) return;
 	++stackChanges;
 	VisitLiveItems([&](Unit* item) {
-		const auto totals = TotalsFor(bag, item->dwLineId);
-		if (totals == TotalsFor(previousBag, item->dwLineId)) return;
+		const auto line = InventoryLine(item->dwLineId);
+		const auto totals = TotalsFor(bag, line);
+		if (totals == TotalsFor(previousBag, line)) return;
 		auto it = ITEM_ACTIONS.find(item->dwUnitId);
 		if (it != ITEM_ACTIONS.end() && trackedItems.contains(item)) {
 			// Keep unrelated random rolls, styles and alerts untouched.
@@ -582,15 +583,17 @@ BOOL __fastcall ItemFilter::IsUnitNoDraw(Unit* pUnit) {
 
 BOOL __stdcall ItemFilter::CallCommand(char* sCmd) {
 	if (!strcmp(sCmd, "/stackcheck")) {
-		INFO_LOG(std::format(L"Stack v5 | checks {} | changes {} | debug {}", stackChecks, stackChanges, IsFilterDebug()));
-		unsigned keys = 0;
+		INFO_LOG(std::format(L"Stack v7 | checks {} | changes {} | debug {}", stackChecks, stackChanges, IsFilterDebug()));
+		unsigned shown = 0;
 		VisitLiveItems([&](Unit* item) {
-			if (item->eItemAnimMode != ItemAnimationMode::GROUND || GetItemCode(item) != L"key") return;
-			if (++keys > 3) return;
+			if (shown >= 3 || item->eItemAnimMode != ItemAnimationMode::GROUND) return;
+			const auto code = GetItemCode(item);
+			if (code != L"key" && code != L"tsc" && code != L"isc" && !IsBeltPotion(item->dwLineId)) return;
+			++shown;
 			auto it = ITEM_ACTIONS.find(item->dwUnitId);
 			const auto bag = ReadInventoryStacks(item);
 			const auto line = it == ITEM_ACTIONS.end() || it->second.vMatchedRules.empty() ? 0u : it->second.vMatchedRules.back();
-			INFO_LOG(std::format(L"Key #{} | bag {}/{} | line {} | {} | NoDraw {} | LOS {}", item->dwUnitId,
+			INFO_LOG(std::format(L"{} #{} | bag {}/{} | line {} | {} | NoDraw {} | LOS {}", code, item->dwUnitId,
 				bag.quantity, bag.capacity, line, it == ITEM_ACTIONS.end() ? L"uncached" : (it->second.bHide ? L"Hide" : L"Show"),
 				bool(item->dwFlagEx & static_cast<uint32_t>(UnitFlagEx::NODRAW)),
 				bool(item->dwFlagEx & static_cast<uint32_t>(UnitFlagEx::ISINLOS))));
@@ -598,7 +601,7 @@ BOOL __stdcall ItemFilter::CallCommand(char* sCmd) {
 				INFO_LOG(std::format(L"Pending inventory update (cached {})", it->second.inventoryStacks->quantity));
 			}
 		});
-		if (!keys) PrintGameString(L"No ground keys found", TextColor::WHITE);
+		if (!shown) PrintGameString(L"No ground keys, scrolls or potions found", TextColor::WHITE);
 		return FALSE;
 	}
 	if (!strncmp(sCmd, CMD_RELOAD, strlen(CMD_RELOAD))) {

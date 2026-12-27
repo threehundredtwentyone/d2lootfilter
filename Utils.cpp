@@ -176,6 +176,97 @@ ItemsTxt* GetItemsTxt(Unit* pUnit) {
 static_assert(offsetof(ItemsTxt, nStackable) == 0x132);
 static_assert(offsetof(ItemData, pNextItem) == 0x64);
 
+namespace {
+    struct TomePair {
+        uint32_t scroll = UINT32_MAX;
+        uint32_t tome = UINT32_MAX;
+    };
+    TomePair portal, identify;
+    enum Potion : uint8_t { Other, Health, Mana, Rejuvenation, Stamina, Antidote, Thawing };
+    std::vector<Potion> potions;
+    std::vector<uint32_t> potionLines;
+    bool watchBelt = false;
+
+    Potion Classify(std::string_view code) {
+        if (code[2] >= '1' && code[2] <= '5') {
+            if (code.starts_with("hp")) return Health;
+            if (code.starts_with("mp")) return Mana;
+        }
+        if (code == "rvs" || code == "rvl") return Rejuvenation;
+        if (code == "vps") return Stamina;
+        if (code == "yps") return Antidote;
+        if (code == "wms") return Thawing;
+        return Other;
+    }
+
+    struct Belt {
+        int rows = 1;
+        struct Slot { Potion kind = Other; bool occupied = false; };
+        Slot slots[16]{};
+        void add(Unit* unit) {
+            const auto line = unit->dwLineId;
+            if (unit->eItemAnimMode == ItemAnimationMode::BODY && unit->pItemData->nBodyLoc == 8 &&
+                line < potions.size()) {
+                const std::string_view code(GetItemsTxt(unit)->szCode, 3);
+                rows = (code == "lbl" || code == "vbl") ? 2 :
+                    (code == "mbl" || code == "tbl") ? 3 : 4;
+            } else if (unit->eItemAnimMode == ItemAnimationMode::BELT && unit->pStaticPath) {
+                int slot = unit->pStaticPath->nXPos;
+                if (slot >= 0 && slot < 16)
+                    slots[slot] = {line < potions.size() ? potions[line] : Other, true};
+            }
+        }
+        StackTotals totals(Potion kind) const {
+            StackTotals result;
+            for (int col = 0; col < 4; ++col) {
+                // Reserve empty columns. The bottom slot determines the family.
+                if (slots[col].kind != kind) continue;
+                for (int i = col; i < 4 * rows; i += 4) {
+                    if (slots[i].kind == kind) ++result.quantity;
+                    if (!slots[i].occupied) ++result.capacity;
+                }
+            }
+            result.capacity += result.quantity;
+            return result;
+        }
+    };
+}
+
+bool IsBeltPotion(uint32_t line) {
+    return line < potions.size() && potions[line] != Other;
+}
+
+// Resolve mod-specific row numbers once on filter load. Only inventory
+// queries follow this mapping. Code, Type, Quantity and MaxQuantity do not.
+void IndexInventoryItems() {
+    portal = identify = TomePair{};
+    potions.clear();
+    potionLines.clear();
+    watchBelt = false;
+    const auto* table = D2COMMON_ItemDataTbl;
+    if (!table || !table->pItemsTxt || table->nItemsTxtRecordCount <= 0) return;
+    potions.resize(table->nItemsTxtRecordCount);
+    for (int i = 0; i < table->nItemsTxtRecordCount; ++i) {
+        const char* code = table->pItemsTxt[i].szCode;
+        if (code[3] != ' ' && code[3] != 0) continue;
+        const std::string_view id(code, 3);
+        if (id == "tsc") portal.scroll = i;
+        else if (id == "tbk") portal.tome = i;
+        else if (id == "isc") identify.scroll = i;
+        else if (id == "ibk") identify.tome = i;
+        else if (auto kind = Classify(id); kind != Other) {
+            potions[i] = kind;
+            potionLines.push_back(i);
+        }
+    }
+}
+
+uint32_t InventoryLine(uint32_t line) {
+    if (line == portal.scroll) return portal.tome;
+    if (line == identify.scroll) return identify.tome;
+    return line;
+}
+
 int32_t ReadMaxQuantity(Unit* item) {
     auto* table = D2COMMON_ItemDataTbl;
     if (!item || !table || !table->pItemsTxt || table->nItemsTxtRecordCount <= 0 ||
@@ -187,7 +278,7 @@ int32_t ReadMaxQuantity(Unit* item) {
 }
 
 template<class Visitor>
-static void VisitBackpack(Visitor visit) {
+static void VisitBackpack(Visitor visit, Belt* belt = nullptr) {
     auto* player = D2CLIENT_GetPlayerUnit();
     auto* inv = player ? player->pInventory : nullptr;
     if (!inv) return;
@@ -196,7 +287,9 @@ static void VisitBackpack(Visitor visit) {
     for (uint32_t i = 0; current && i < (std::min)(inv->dwItemCount, 4096u); ++i) {
         if (current->dwUnitType != UnitType::ITEM || !current->pItemData) break;
         const auto* data = current->pItemData;
-        if (current != inv->pCursorItem &&
+        if (belt && current != inv->pCursorItem) belt->add(current);
+        if (current->dwLineId != portal.scroll && current->dwLineId != identify.scroll &&
+            current != inv->pCursorItem &&
             current->eItemAnimMode == ItemAnimationMode::INVENTORY &&
             data->nInvPage == InventoryPage::INVENTORY) {
             visit(current);
@@ -208,21 +301,37 @@ static void VisitBackpack(Visitor visit) {
 
 InventoryTotals ReadBackpack() {
     InventoryTotals totals;
+    Belt belt;
     VisitBackpack([&](Unit* current) {
+        if (IsBeltPotion(current->dwLineId)) return;
         if (const auto capacity = ReadMaxQuantity(current)) {
             auto& stack = totals[current->dwLineId];
             stack.quantity += D2COMMON_STATLIST_GetUnitStatUnsigned(current, Stat::QUANTITY, 0);
             stack.capacity += capacity;
         }
-    });
+    }, watchBelt ? &belt : nullptr);
+    if (watchBelt) {
+        for (auto line : potionLines) {
+            auto value = belt.totals(potions[line]);
+            if (value.capacity) totals[line] = value;
+        }
+    }
     return totals;
 }
 
 StackTotals ReadInventoryStacks(Unit* item) {
-    if (!ReadMaxQuantity(item)) return {};
+    if (!item) return {};
+    if (IsBeltPotion(item->dwLineId)) {
+        watchBelt = true;
+        Belt belt;
+        VisitBackpack([](Unit*) {}, &belt);
+        return belt.totals(potions[item->dwLineId]);
+    }
+    const auto line = InventoryLine(item->dwLineId);
+    if (line == UINT32_MAX || (line == item->dwLineId && !ReadMaxQuantity(item))) return {};
     StackTotals stack;
     VisitBackpack([&](Unit* current) {
-        if (current->dwLineId == item->dwLineId) {
+        if (current->dwLineId == line) {
             stack.quantity += D2COMMON_STATLIST_GetUnitStatUnsigned(current, Stat::QUANTITY, 0);
             stack.capacity += ReadMaxQuantity(current);
         }

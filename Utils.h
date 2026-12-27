@@ -50,6 +50,9 @@ struct StackTotals {
     bool operator==(const StackTotals&) const = default;
 };
 int32_t ReadMaxQuantity(Unit* item);
+void IndexInventoryItems();
+bool IsBeltPotion(uint32_t line);
+uint32_t InventoryLine(uint32_t line);
 StackTotals ReadInventoryStacks(Unit* item);
 using InventoryTotals = std::unordered_map<uint32_t, StackTotals>;
 InventoryTotals ReadBackpack();

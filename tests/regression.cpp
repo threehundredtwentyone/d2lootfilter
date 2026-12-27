@@ -21,7 +21,14 @@ static BOOL __stdcall noType(Unit*, ItemType) { return FALSE; }
 static Unit* __stdcall noPlayer() { return nullptr; }
 static Unit player{}, stacks[7]{};
 static Unit* __stdcall getPlayer() { return &player; }
-static wchar_t* __fastcall keyName(uint16_t) { static wchar_t name[] = L"Key"; return name; }
+static wchar_t* __fastcall keyName(uint16_t i) {
+    static wchar_t names[][24] = {L"Key", L"Scroll of Town Portal", L"Tome of Identify", L"Scroll of Identify", L"Tome of Town Portal",
+        L"hp1", L"hp5", L"mp5", L"rvs", L"rvl", L"lbl", L"mbl", L"hbl", L"yps",
+        L"hp2", L"hp3", L"hp4", L"mp1", L"mp2", L"mp3", L"mp4", L"vps", L"wms"};
+    return names[i];
+}
+static bool testingTomes = false;
+static uint32_t pages[7]{};
 static BOOL __fastcall drawPlayer(Unit* u, uint32_t, int, int, BOOL, BOOL) {
     return u == &player;
 }
@@ -35,6 +42,11 @@ static void __fastcall mergeKey(uint8_t*) { carried = 12; }
 static uint64_t statReads = 0;
 static uint32_t __stdcall statValue(const Unit* u, Stat stat, uint16_t) {
     ++statReads;
+    if (testingTomes) {
+        for (int i = 0; i < 7; ++i)
+            if (u == &stacks[i]) return stat == Stat::QUANTITY ? pages[i] : 0;
+        return 0;
+    }
     if (stat == Stat::ITEM_EXTRA_STACK) return u == &stacks[1] ? 5 : (u == &item ? bonus : 0);
     if (stat == Stat::QUANTITY && u != &item) return u == stacks ? carried : 25;
     if (stat == Stat::MAXHP) return 42 << 8;
@@ -283,6 +295,18 @@ int main(int argc, char** argv) {
     memcpy(row.szCode, "key ", 4);
     row.dwMaxStack = 12;
     bonus = 0;
+    static ItemsTxt records[23]{};
+    records[0] = row;
+    const char* codes[] = {"key ", "tsc ", "ibk ", "isc ", "tbk ", "hp1 ", "hp5 ", "mp5 ", "rvs ", "rvl ", "lbl ", "mbl ", "hbl ", "yps ",
+        "hp2 ", "hp3 ", "hp4 ", "mp1 ", "mp2 ", "mp3 ", "mp4 ", "vps ", "wms "};
+    for (int i = 1; i < 23; ++i) {
+        memcpy(records[i].szCode, codes[i], 4);
+        records[i].wNameStr = i;
+        records[i].nStackable = i < 5 && i % 2 == 0;
+        records[i].dwMaxStack = records[i].nStackable ? 20 : 0;
+    }
+    items.pItemsTxt = records;
+    items.nItemsTxtRecordCount = 23;
     std::ofstream("item.filter") <<
         "#show keys\nShow\n\tType Key\n\tPlayerClass != Assassin\n\tInventoryQuantity < 12\n\nHide\n";
     config.LoadSettings();
@@ -407,6 +431,125 @@ int main(int argc, char** argv) {
     }
     item.eItemAnimMode = ItemAnimationMode::GROUND;
     std::wcout << L"Item modes 0-6 passed" << std::endl;
+    testingTomes = true;
+    items.nItemsTxtRecordCount = 5;
+    std::ofstream("item.filter") <<
+        "Show\n Code tsc, isc\n InventoryQuantity < InventoryMaxQuantity\n"
+        " SetName {Name} [{InventoryQuantity}/{InventoryMaxQuantity}]\n"
+        "Hide\n Code tsc, isc\n";
+    config.LoadSettings();
+    assert(errors == 2 && GlobalRules.size() == 2);
+    item.dwLineId = 1;
+    another.dwLineId = 3;
+    another.eItemAnimMode = ItemAnimationMode::GROUND;
+    ground->pRoomNext = &another;
+    stacks[0].dwLineId = stacks[2].dwLineId = 4;
+    stacks[1].dwLineId = 2;
+    stacks[5].dwLineId = 1; // loose portal scroll
+    pages[5] = 1;
+    stackData[0].nInvPage = InventoryPage::STASH;
+    stackData[1].nInvPage = InventoryPage::INVENTORY;
+    pages[1] = 19;
+    ItemFilter::RunRules(&item);
+    ItemFilter::RunRules(&another);
+    ItemFilter::RefreshStackRules();
+    auto verify = [&](Unit& scroll, int n, int cap) {
+        auto& a = ITEM_ACTIONS.at(scroll.dwUnitId);
+        assert(a.inventoryStacks && a.inventoryStacks->quantity == n && a.inventoryStacks->capacity == cap);
+        assert(a.bHide == (n >= cap) && bool(scroll.dwFlagEx & noDraw) == a.bHide);
+        if (!a.bHide) assert(a.wsItemName == L"{Name} [" + std::to_wstring(n) + L"/" + std::to_wstring(cap) + L"]");
+    };
+    verify(item, 0, 0);
+    verify(another, 19, 20);
+    assert(ReadMaxQuantity(&item) == 0);
+    stackData[0].nInvPage = InventoryPage::INVENTORY;
+    pages[1] = 20;
+    ItemFilter::RefreshStackRules();
+    verify(item, 0, 20);
+    verify(another, 20, 20);
+    for (auto count : {19u, 20u, 19u, 20u}) {
+        pages[0] = count;
+        ItemFilter::RefreshStackRules();
+        verify(item, count, 20);
+        verify(another, 20, 20);
+    }
+    stackData[2].nInvPage = InventoryPage::INVENTORY;
+    pages[2] = 7;
+    ItemFilter::RefreshStackRules();
+    verify(item, 27, 40);
+    assert(ReadInventoryStacks(&item) == ReadInventoryStacks(&stacks[0]));
+    pages[2] = 20;
+    pages[1] = 18;
+    ItemFilter::RefreshStackRules();
+    verify(item, 40, 40);
+    verify(another, 18, 20);
+    stackData[1].nInvPage = InventoryPage::CUBE;
+    ItemFilter::RefreshStackRules();
+    verify(another, 0, 0);
+    std::wcout << L"Town Portal and Identify tome visibility passed" << std::endl;
+    items.nItemsTxtRecordCount = 23;
+    std::ofstream("item.filter") <<
+        "Hide\n Code hp1, hp2, hp3, hp4, hp5, mp1, mp2, mp3, mp4, mp5, rvs, rvl, vps, yps, wms\n InventoryQuantity >= InventoryMaxQuantity\n"
+        "Show\n Code hp5, mp5, rvl\n SetName {Name} [{InventoryQuantity}/{InventoryMaxQuantity}]\n";
+    config.LoadSettings();
+    assert(errors == 2 && GlobalRules.size() == 2);
+    static StaticPath paths[7]{};
+    for (int i=0; i<7; ++i) {
+        stacks[i].pStaticPath = &paths[i];
+        stacks[i].eItemAnimMode = ItemAnimationMode::INVENTORY;
+        stackData[i].nInvPage = InventoryPage::INVENTORY;
+        stacks[i].dwLineId = 6;
+    }
+    auto place = [&](int index, uint32_t line, int slot) {
+        stacks[index].dwLineId = line;
+        stacks[index].eItemAnimMode = ItemAnimationMode::BELT;
+        paths[index].nXPos = slot;
+    };
+    item.dwLineId = 6;
+    another.dwLineId = 7;
+    ItemFilter::RunRules(&item);
+    ItemFilter::RunRules(&another);
+    ItemFilter::RefreshStackRules();
+    verify(item,0,0);
+    verify(another,0,0);
+    place(0,5,0);
+    place(1,7,1);
+    ItemFilter::RefreshStackRules();
+    verify(item,1,1);
+    verify(another,1,1);
+    stacks[4].eItemAnimMode = ItemAnimationMode::BODY;
+    stackData[4].nBodyLoc = 8;
+    for (int i=10; i<=12; ++i) {
+        stacks[4].dwLineId = i;
+        ItemFilter::RefreshStackRules();
+        verify(item,1,i-8);
+        verify(another,1,i-8);
+    }
+    place(2,6,4);
+    place(3,5,8);
+    place(5,6,12);
+    ItemFilter::RefreshStackRules();
+    verify(item,4,4);
+    verify(another,1,4);
+    stacks[5].eItemAnimMode = ItemAnimationMode::INVENTORY;
+    ItemFilter::RefreshStackRules();
+    verify(item,3,4);
+    place(5,6,2);
+    ItemFilter::RefreshStackRules();
+    verify(item,4,8);
+    place(5,13,12);
+    ItemFilter::RefreshStackRules();
+    verify(item,3,3);
+    place(0,8,0);
+    ItemFilter::RefreshStackRules();
+    verify(item,0,0);
+    another.dwLineId = 9;
+    ItemFilter::RunRules(&another);
+    verify(another,1,1);
+    stacks[5].eItemAnimMode = ItemAnimationMode::INVENTORY;
+    ItemFilter::RefreshStackRules();
+    verify(another,1,2);
+    std::wcout << L"Belt columns, potion groups and live changes passed" << std::endl;
     std::wcout << L"Stack capacity and inventory tests passed" << std::endl;
     std::wcout << L"Regression tests passed" << std::endl;
     if (argc > 1) {
