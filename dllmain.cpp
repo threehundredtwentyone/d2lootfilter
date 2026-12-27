@@ -2,11 +2,6 @@
 #include "ItemFilter.h"
 #include "Hooking.h"
 
-void Error(const wchar_t* wszMessage) {
-    MessageBox(nullptr, wszMessage, L"Error", MB_OK | MB_ICONSTOP);
-    exit(0);
-}
-
 BOOL DllAttach() {
 
 #ifdef _DEBUG
@@ -16,8 +11,15 @@ BOOL DllAttach() {
     freopen_s(reinterpret_cast<FILE**>(stdout), "CONOUT$", "w", stdout);
     freopen_s(reinterpret_cast<FILE**>(stderr), "CONOUT$", "w", stderr);
 #endif
-    if (GetGameVersion() == D2Version::ERR) {
-        Error(L"Could not determine the game version.");
+    const auto version = GetGameVersion();
+    if (version == D2Version::ERR || version == D2Version::NONE) {
+        OutputDebugStringW(L"d2lootfilter: unsupported game version.");
+        return FALSE;
+    }
+    if (version != D2Version::V114d && (!DLLBASE_D2CLIENT || !DLLBASE_D2COMMON ||
+        !DLLBASE_D2GFX || !DLLBASE_D2LANG || !DLLBASE_D2WIN)) {
+        OutputDebugStringW(L"d2lootfilter: game modules are not loaded.");
+        return FALSE;
     }
 
     ItemFilter::Initialize();

@@ -102,6 +102,7 @@ static std::wstring Newline(ActionResult& action, Unit* pItem) {
 }
 
 static std::wstring GetItemPrice(ActionResult& action, Unit* pItem) {
+	action.usesQuantity = true; // vendor value may depend on the stack count
 	int nPrice = 0;
 	Unit* pPlayer = D2CLIENT_GetPlayerUnit();
 	if (pItem != NULL && pPlayer != NULL) {
@@ -111,7 +112,17 @@ static std::wstring GetItemPrice(ActionResult& action, Unit* pItem) {
 }
 
 static std::wstring GetItemQuantity(ActionResult& action, Unit* pItem) {
+	action.usesQuantity = true;
 	return std::to_wstring(D2COMMON_STATLIST_GetUnitStatUnsigned(pItem, Stat::QUANTITY, 0));
+}
+
+static void ReplaceStackTokens(std::wstring& result, Unit* item) {
+	if (result.find(L"{MaxQuantity}") != std::wstring::npos)
+		replace(result, L"{MaxQuantity}", std::to_wstring(GetMaxQuantity(item)));
+	if (result.find(L"{InventoryQuantity}") != std::wstring::npos)
+		replace(result, L"{InventoryQuantity}", std::to_wstring(GetInventoryQuantity(item)));
+	if (result.find(L"{InventoryMaxQuantity}") != std::wstring::npos)
+		replace(result, L"{InventoryMaxQuantity}", std::to_wstring(GetInventoryMaxQuantity(item)));
 }
 
 static std::wstring GetItemSockets(ActionResult& action, Unit* pItem) {
@@ -175,8 +186,9 @@ void SetNameAction::SetResult(ActionResult& action, Unit* pItem) const {
 	//we got here from a CONTINUE
 	std::wstring result = m_Value;
 	for (const auto& token : TOKEN_REPLACEMENT_FUNCTIONS) {
-		replace(result, token.first, token.second(action, pItem));
+		if (result.find(token.first) != std::wstring::npos) replace(result, token.first, token.second(action, pItem));
 	}
+	ReplaceStackTokens(result, pItem);
 	action.wsItemName = result;
 	action.bItemNameSet = true;
 }
@@ -194,8 +206,9 @@ void SetDescriptionAction::SetResult(ActionResult& action, Unit* pItem) const {
 	//we got here from a CONTINUE
 	std::wstring result = m_Value;
 	for (const auto& token : TOKEN_REPLACEMENT_FUNCTIONS) {
-		replace(result, token.first, token.second(action, pItem));
+		if (result.find(token.first) != std::wstring::npos) replace(result, token.first, token.second(action, pItem));
 	}
+	ReplaceStackTokens(result, pItem);
 	action.wsItemDesc = result;
 	action.bItemDescSet = true;
 }

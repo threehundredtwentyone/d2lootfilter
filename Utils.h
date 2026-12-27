@@ -44,6 +44,18 @@ std::vector<std::wstring> split(std::wstring_view stringToSplit, std::wstring_vi
 
 //Utility D2 Methods
 ItemsTxt* GetItemsTxt(Unit* pUnit);
+struct StackTotals {
+    int32_t quantity = 0;
+    int32_t capacity = 0;
+    bool operator==(const StackTotals&) const = default;
+};
+int32_t ReadMaxQuantity(Unit* item);
+StackTotals ReadInventoryStacks(Unit* item);
+using InventoryTotals = std::unordered_map<uint32_t, StackTotals>;
+InventoryTotals ReadBackpack();
+int32_t GetMaxQuantity(Unit* item);
+int32_t GetInventoryQuantity(Unit* item);
+int32_t GetInventoryMaxQuantity(Unit* item);
 std::wstring GetItemCode(Unit* pUnit);
 int32_t GetQualityLevel(Unit* pItem);
 

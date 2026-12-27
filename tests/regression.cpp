@@ -3,10 +3,12 @@
 #include <cassert>
 #include <filesystem>
 #include <iostream>
+#include <chrono>
 
 static Unit item{};
 static Unit* live = &item;
 static int draws, palette, errors;
+static std::wstring lastStatus;
 static void __stdcall draw(uint32_t, uint32_t, uint32_t, uint32_t, uint8_t color, DrawMode) {
     ++draws;
     palette = color;
@@ -17,12 +19,33 @@ static Unit* __fastcall lookup(uint32_t id, UnitType type) {
 static uint32_t quantity = 17;
 static BOOL __stdcall noType(Unit*, ItemType) { return FALSE; }
 static Unit* __stdcall noPlayer() { return nullptr; }
-static uint32_t __stdcall statValue(const Unit*, Stat stat, uint16_t) {
+static Unit player{}, stacks[7]{};
+static Unit* __stdcall getPlayer() { return &player; }
+static wchar_t* __fastcall keyName(uint16_t) { static wchar_t name[] = L"Key"; return name; }
+static BOOL __fastcall drawPlayer(Unit* u, uint32_t, int, int, BOOL, BOOL) {
+    return u == &player;
+}
+static unsigned renderedDrops;
+static BOOL __fastcall drawDrop(Unit* u, uint32_t, int, int, BOOL, BOOL) {
+    if (u == &item) ++renderedDrops;
+    return TRUE;
+}
+static uint32_t carried = 7, bonus = 0;
+static void __fastcall mergeKey(uint8_t*) { carried = 12; }
+static uint64_t statReads = 0;
+static uint32_t __stdcall statValue(const Unit* u, Stat stat, uint16_t) {
+    ++statReads;
+    if (stat == Stat::ITEM_EXTRA_STACK) return u == &stacks[1] ? 5 : (u == &item ? bonus : 0);
+    if (stat == Stat::QUANTITY && u != &item) return u == stacks ? carried : 25;
     if (stat == Stat::MAXHP) return 42 << 8;
     if (stat == Stat::QUANTITY) return quantity;
     return 0;
 }
-static void __stdcall report(const wchar_t* text, TextColor) {
+static void __stdcall report(const wchar_t* text, TextColor color) {
+    if (color == TextColor::YELLOW) {
+        lastStatus = text;
+        return;
+    }
     ++errors;
     std::wcout << text << std::endl;
 }
@@ -44,6 +67,8 @@ static void testShutdown() {
         assert(buffer[0] == 0xE8 && buffer[208] == 0xE9 && buffer[224] == 0xE9);
         DllMain(nullptr, DLL_THREAD_DETACH, nullptr);
         assert(buffer[224] == 0xE9);
+        DllMain(nullptr, DLL_PROCESS_DETACH, buffer);
+        assert(buffer[224] == 0xE9); // process exit must not touch other DLLs
         DllMain(nullptr, DLL_PROCESS_DETACH, nullptr);
         assert(!memcmp(buffer, initial, sizeof(initial)));
         MEMORY_BASIC_INFORMATION info{};
@@ -62,6 +87,13 @@ static void testShutdown() {
 
 int main(int argc, char** argv) {
     testShutdown();
+    assert(GetDllOffset(0, 0x1000) == 0);
+    std::ofstream("d2lootfilter.ini") << "# preserve this line\n";
+    { Configuration unused; }
+    std::string firstLine;
+    std::getline(std::ifstream("d2lootfilter.ini"), firstLine);
+    assert(firstLine == "# preserve this line");
+    D2CLIENT_callDrawAltDownItemRectRet = reinterpret_cast<void*>(1);
     D2GFX_DrawSolidRectEx = draw;
     D2CLIENT_FindServerSideUnit = D2CLIENT_FindClientSideUnit = lookup;
     D2COMMON_STATLIST_GetUnitStatUnsigned = statValue;
@@ -139,6 +171,243 @@ int main(int argc, char** argv) {
         }
     }
     std::wcout << L"Quantity checks passed" << std::endl;
+    std::ofstream("item.filter") <<
+        "Hide\n Mode 3\n InventoryMaxQuantity > 0\n InventoryQuantity >= InventoryMaxQuantity\n"
+        "Show\n MaxQuantity > 0\n Quantity <= MaxQuantity\n"
+        " SetName {Name} {Quantity}/{MaxQuantity}\n"
+        " SetDescription {Description} {InventoryQuantity}/{InventoryMaxQuantity}\n";
+    config.LoadSettings();
+    assert(errors == 2 && GlobalRules.size() == 2);
+    static ItemsTxt row{};
+    items.nItemsTxtRecordCount = 1;
+    items.pItemsTxt = &row;
+    row.dwMaxStack = 20;
+    assert(ReadMaxQuantity(&item) == 0);
+    row.nStackable = 1;
+    quantity = 12;
+    bonus = 600;
+    assert(ReadMaxQuantity(&item) == 511);
+    bonus = 0;
+    ItemFilter::RunRules(&item);
+    auto label = []() {
+        wchar_t buf[125] = L"Stack";
+        ItemFilter::HandleItemName(&item, buf, 125);
+        return std::wstring(buf);
+    };
+    assert(label() == L"Stack 12/20");
+    bonus = 3;
+    assert(label() == L"Stack 12/23");
+    static Inventory inv{};
+    static ItemData stackData[7]{};
+    player.pInventory = &inv;
+    inv.pFirstItem = stacks;
+    inv.pLastItem = &stacks[6];
+    inv.dwItemCount = 7;
+    for (int i = 0; i < 7; ++i) {
+        stacks[i].dwUnitType = UnitType::ITEM;
+        stacks[i].dwUnitId = 100 + i;
+        stacks[i].pItemData = &stackData[i];
+        stackData[i].pNextItem = i < 6 ? &stacks[i+1] : nullptr;
+    }
+    stackData[2].nInvPage = InventoryPage::CUBE;
+    stackData[3].nInvPage = InventoryPage::STASH;
+    stacks[4].eItemAnimMode = ItemAnimationMode::BODY;
+    stacks[5].dwLineId = 1;
+    inv.pCursorItem = &stacks[6];
+    D2CLIENT_GetPlayerUnit = getPlayer;
+    // No UI, item render, tooltip, move packet or reload. Only the player is drawn.
+    live = &item;
+    D2CLIENT_UNITDRAW_DrawUnit = drawPlayer;
+    static UnitHashTable server[6]{}, client[6]{};
+    D2CLIENT_ServerSideUnitHashTables = server;
+    D2CLIENT_ClientSideUnitHashTables = client;
+    auto& ground = server[static_cast<int>(UnitType::ITEM)].table[99];
+    ground = &item;
+    ItemFilter::RefreshStackRules();
+    wchar_t info[2048] = L"Bag";
+    ItemFilter::GetItemDesc(info);
+    assert(std::wstring(info) == L"Bag 32/45");
+    for (auto count : {20u, 19u, 20u, 0u}) {
+        carried = count;
+        Sleep(130);
+        assert(ItemFilter::UNITDRAW_DrawUnit(&player, 0, 0, 0, FALSE, FALSE));
+        assert(ITEM_ACTIONS.at(99).bHide == (count == 20));
+        assert(bool(item.dwFlagEx & static_cast<uint32_t>(UnitFlagEx::NODRAW)) == (count == 20));
+    }
+    std::wcout << L"Ground visibility changed both ways on player frames" << std::endl;
+    // The drop packet can arrive before the item lands. Only its mode changes.
+    live = &item;
+    item.eItemAnimMode = ItemAnimationMode::DROPPING;
+    carried = 20;
+    ItemFilter::RunRules(&item);
+    assert(!ITEM_ACTIONS.at(99).bHide);
+    item.eItemAnimMode = ItemAnimationMode::GROUND;
+    assert(ItemFilter::IsUnitNoDraw(&item) && ITEM_ACTIONS.at(99).bHide);
+    carried = 7;
+    ItemFilter::RefreshStackRules();
+    assert(!ItemFilter::IsUnitNoDraw(&item));
+    carried = 20;
+    ItemFilter::RefreshStackRules();
+    assert(ItemFilter::IsUnitNoDraw(&item) && ITEM_ACTIONS.at(99).bHide);
+    carried = 19;
+    // Neither a new packet nor any drawing callbacks for this hidden drop.
+    live = nullptr;
+    ground = nullptr;
+    ItemFilter::RefreshStackRules();
+    assert(ITEM_ACTIONS.at(99).bHide);
+    live = &item;
+    ground = &item;
+    ItemFilter::RefreshStackRules();
+    assert(!(ItemFilter::IsUnitNoDraw(&item) & 1));
+    assert(!ITEM_ACTIONS.at(99).bHide && !(item.dwFlagEx & static_cast<uint32_t>(UnitFlagEx::NODRAW)));
+    assert(ITEM_ACTIONS.at(99).wsItemDesc == L"{Description} 44/45");
+    item.eItemAnimMode = ItemAnimationMode::INVENTORY;
+    quantity = 11;
+    ItemFilter::RefreshStackRules();
+    assert(label() == L"Stack 11/23");
+    assert(ITEM_ACTIONS.at(99).wsItemName == L"{Name} 11/23");
+    item.eItemAnimMode = ItemAnimationMode::GROUND;
+    quantity = 12;
+    stackData[0].nInvPage = InventoryPage::STASH;
+    ItemFilter::RefreshStackRules();
+    assert(ItemFilter::IsUnitNoDraw(&item));
+    stackData[1].nInvPage = InventoryPage::STASH;
+    ItemFilter::RefreshStackRules();
+    assert(!ItemFilter::IsUnitNoDraw(&item));
+    assert(label() == L"Stack 12/23");
+    static CharStatsTxt classes[7]{};
+    wcscpy_s(classes[6].wszClassName, L"Assassin");
+    data.nCharStatsTxtRecordCount = 7;
+    data.pCharStatsTxt = classes;
+    D2LANG_GetStringFromTblIndex = keyName;
+    memcpy(row.szCode, "key ", 4);
+    row.dwMaxStack = 12;
+    bonus = 0;
+    std::ofstream("item.filter") <<
+        "#show keys\nShow\n\tType Key\n\tPlayerClass != Assassin\n\tInventoryQuantity < 12\n\nHide\n";
+    config.LoadSettings();
+    assert(errors == 2 && GlobalRules.size() == 2);
+    items.nItemsTxtRecordCount = 1;
+    stackData[0].nInvPage = InventoryPage::INVENTORY;
+    carried = 11;
+    ItemFilter::RunRules(&item);
+    ItemFilter::RefreshStackRules();
+    assert(!ITEM_ACTIONS.at(99).bHide);
+    if (argc > 1 && std::string(argv[1]) == "--bench") {
+        // 40 backpack slots, one stack. Stress all drops with the same rule.
+        static Unit other[39]{};
+        static ItemData slots[39]{};
+        stackData[0].pNextItem = other;
+        inv.dwItemCount = 40;
+        inv.pLastItem = &other[38];
+        for (int i = 0; i < 39; ++i) {
+            other[i].dwUnitType = UnitType::ITEM;
+            other[i].dwLineId = 1;
+            other[i].pItemData = &slots[i];
+            slots[i].pNextItem = i == 38 ? nullptr : &other[i+1];
+        }
+        static Unit drops[200]{};
+        for (int size : {1, 200}) {
+            ground = nullptr;
+            for (int n = 0; n < size; ++n) {
+                drops[n] = item;
+                drops[n].dwUnitId = 99 + n * 128;
+                drops[n].pRoomNext = ground;
+                ground = &drops[n];
+                ItemFilter::RunRules(ground);
+            }
+            ItemFilter::RefreshStackRules();
+            for (int changing : {0, 1}) {
+                const int rounds = 200;
+                statReads = 0;
+                const auto start = std::chrono::steady_clock::now();
+                for (int r = 0; r < rounds; ++r) {
+                    if (changing) carried = r % 2 ? 11 : 12;
+                    for (int i = 0; i < 10; ++i) ItemFilter::RefreshStackRules();
+                    for (int i = 0; i < 25; ++i)
+                        for (int n = 0; n < size; ++n)
+                            assert(bool(ItemFilter::IsUnitNoDraw(&drops[n]) & 1) == (carried >= 12));
+                }
+                const auto elapsed = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now()-start);
+                std::wcout << size << L" drops, " << changing << L" change/s: " << elapsed.count()/rounds
+                           << L" us/s, " << statReads/rounds << L" stat calls/s" << std::endl;
+            }
+        }
+        return 0;
+    }
+    // In 1.13c a previously visible drop retains ISINLOS. The Alt list
+    // reads this bit directly, independently of the NODRAW test.
+    constexpr auto inSight = static_cast<uint32_t>(UnitFlagEx::ISINLOS);
+    constexpr auto noDraw = static_cast<uint32_t>(UnitFlagEx::NODRAW);
+    constexpr auto otherFlag = static_cast<uint32_t>(UnitFlagEx::ITEMINIT);
+    item.dwFlagEx = inSight | otherFlag;
+    // The picked-up stack no longer exists after the merge. Refresh the
+    // other ground key on the next player frame without waiting for a timer.
+    uint8_t packet[8] = {0x9c, static_cast<uint8_t>(ItemAction::ADD_QUANTITY), 8, 0, 77};
+    ItemFilter::HandlePacket(packet, mergeKey);
+    assert(ItemFilter::UNITDRAW_DrawUnit(&player, 0, 0, 0, FALSE, FALSE));
+    assert(ITEM_ACTIONS.at(99).bHide && (item.dwFlagEx & noDraw));
+    assert(!(item.dwFlagEx & inSight) && (item.dwFlagEx & otherFlag));
+    D2CLIENT_UNITDRAW_DrawUnit = drawDrop;
+    item.dwFlagEx |= inSight; // a second drawing path refreshed line of sight
+    assert(!ItemFilter::UNITDRAW_DrawUnit(&item, 0, 0, 0, FALSE, FALSE));
+    assert(!renderedDrops && !(item.dwFlagEx & inSight));
+    int before = draws;
+    ItemFilter::DrawGroundItemRect(0, TRUE, &item, 1, 2, 3, 4, 0, DrawMode::TRANS_50);
+    assert(draws == before);
+    ItemFilter::DrawGroundItemRect(0, FALSE, &item, 1, 2, 3, 4, 0, DrawMode::TRANS_50);
+    assert(draws == before);
+    item.eItemAnimMode = ItemAnimationMode::INVENTORY;
+    item.dwFlagEx = inSight | otherFlag;
+    assert(!(ItemFilter::IsUnitNoDraw(&item) & 1) && item.dwFlagEx == (inSight | otherFlag));
+    item.eItemAnimMode = ItemAnimationMode::GROUND;
+    assert(ItemFilter::IsUnitNoDraw(&item) & 1);
+    const auto reads = statReads;
+    for (int i = 0; i < 200; ++i) assert(ItemFilter::IsUnitNoDraw(&item) & 1);
+    assert(statReads == reads);
+    carried = 11;
+    ItemFilter::RefreshStackRules();
+    assert(!ITEM_ACTIONS.at(99).bHide && !(item.dwFlagEx & noDraw));
+    assert(!(item.dwFlagEx & inSight)); // do not force visibility through walls
+    item.dwFlagEx |= inSight; // native game line-of-sight pass
+    assert(ItemFilter::UNITDRAW_DrawUnit(&item, 0, 0, 0, FALSE, FALSE));
+    assert(renderedDrops == 1 && (item.dwFlagEx & inSight));
+    render(&item, 0);
+    item.dwFlagEx = 0;
+    std::wcout << L"Previously visible ground sprite and Alt label passed" << std::endl;
+    ITEM_ACTIONS.erase(99);
+    Unit another = item;
+    another.dwUnitId = 227;
+    ground->pRoomNext = &another;
+    live = nullptr; // The ID lookup is unavailable, but the live table still has the drop.
+    for (auto count : {12u, 11u, 12u, 0u}) {
+        carried = count;
+        ItemFilter::RefreshStackRules();
+        assert(ITEM_ACTIONS.contains(99) && ITEM_ACTIONS.at(99).bHide == (count >= 12));
+        assert(bool(item.dwFlagEx & static_cast<uint32_t>(UnitFlagEx::NODRAW)) == (count >= 12));
+        assert(ITEM_ACTIONS.at(227).bHide == (count >= 12));
+        assert(bool(another.dwFlagEx & static_cast<uint32_t>(UnitFlagEx::NODRAW)) == (count >= 12));
+        char command[] = "/stackcheck";
+        assert(!ItemFilter::CallCommand(command));
+        assert(lastStatus.find(count >= 12 ? L"Hide | NoDraw true" : L"Show | NoDraw false") != std::wstring::npos);
+    }
+    ground->pRoomNext = nullptr;
+    player.dwClassId = PlayerClass::ASSASSIN;
+    ItemFilter::RunRules(&item);
+    assert(ITEM_ACTIONS.at(99).bHide);
+    player.dwClassId = PlayerClass::AMAZON;
+    live = &item;
+    items.nItemsTxtRecordCount = 0;
+    std::wcout << L"Live table visibility without Mode passed" << std::endl;
+    ModeCondition drops(L"3, 5");
+    drops.Initialize(1, {});
+    for (unsigned mode = 0; mode <= 6; ++mode) {
+        item.eItemAnimMode = static_cast<ItemAnimationMode>(mode);
+        assert(drops.Evaluate(&item) == (mode == 3 || mode == 5));
+    }
+    item.eItemAnimMode = ItemAnimationMode::GROUND;
+    std::wcout << L"Item modes 0-6 passed" << std::endl;
+    std::wcout << L"Stack capacity and inventory tests passed" << std::endl;
     std::wcout << L"Regression tests passed" << std::endl;
     if (argc > 1) {
         std::filesystem::copy_file(argv[1], "item.filter", std::filesystem::copy_options::overwrite_existing);

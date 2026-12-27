@@ -7,21 +7,14 @@
 #include "D2Structs.h"
 #include "Globals.h"
 
-static const uint32_t GAME_EXE = (uint32_t)GetModuleHandle(NULL);
-static const uint32_t DLLBASE_D2CLIENT = (uint32_t)LoadLibraryA("D2Client.dll");
-static const uint32_t DLLBASE_D2CMP = (uint32_t)LoadLibraryA("D2CMP.dll");
-static const uint32_t DLLBASE_D2COMMON = (uint32_t)LoadLibraryA("D2Common.dll");
-static const uint32_t DLLBASE_D2GAME = (uint32_t)LoadLibraryA("D2Game.dll");
-static const uint32_t DLLBASE_D2GFX = (uint32_t)LoadLibraryA("D2Gfx.dll");
-static const uint32_t DLLBASE_D2LANG = (uint32_t)LoadLibraryA("D2Lang.dll");
-static const uint32_t DLLBASE_D2LAUNCH = (uint32_t)LoadLibraryA("D2Launch.dll");
-static const uint32_t DLLBASE_D2MCPCLIENT = (uint32_t)LoadLibraryA("D2MCPClient.dll");
-static const uint32_t DLLBASE_D2MULTI = (uint32_t)LoadLibraryA("D2Multi.dll");
-static const uint32_t DLLBASE_D2NET = (uint32_t)LoadLibraryA("D2Net.dll");
-static const uint32_t DLLBASE_D2SOUND = (uint32_t)LoadLibraryA("D2Sound.dll");
-static const uint32_t DLLBASE_D2WIN = (uint32_t)LoadLibraryA("D2Win.dll");
-static const uint32_t DLLBASE_FOG = (uint32_t)LoadLibraryA("Fog.dll");
-static const uint32_t DLLBASE_STORM = (uint32_t)LoadLibraryA("Storm.dll");
+// PlugY owns these modules. Borrow handles without loading dependencies
+// from static initializers or keeping the renderer alive during shutdown.
+inline const uint32_t GAME_EXE = (uint32_t)GetModuleHandleA(nullptr);
+inline const uint32_t DLLBASE_D2CLIENT = (uint32_t)GetModuleHandleA("D2Client.dll");
+inline const uint32_t DLLBASE_D2COMMON = (uint32_t)GetModuleHandleA("D2Common.dll");
+inline const uint32_t DLLBASE_D2GFX = (uint32_t)GetModuleHandleA("D2Gfx.dll");
+inline const uint32_t DLLBASE_D2LANG = (uint32_t)GetModuleHandleA("D2Lang.dll");
+inline const uint32_t DLLBASE_D2WIN = (uint32_t)GetModuleHandleA("D2Win.dll");
 
 #define D2FUNC(DLL, N, R, C, A, O) typedef R (C* DLL##_##N##_t) A; __declspec(selectany) extern DLL##_##N##_t DLL##_##N = (DLL##_##N##_t)GetDllOffset((GetGameVersion() > D2Version::V113c ? GAME_EXE : DLLBASE_##DLL), O);   ///
 #define D2PTR(DLL, N, T, O) __declspec(selectany) extern T* DLL##_##N = (T*)GetDllOffset((GetGameVersion() > D2Version::V113c ? GAME_EXE : DLLBASE_##DLL), O);

@@ -135,7 +135,7 @@ class Variable : public Expression {
 protected:
 	std::wstring m_Variable;
 	std::optional<int32_t> m_Value;
-	GlobalVariableFunction m_Func;
+	GlobalVariableFunction m_Func = nullptr;
 public:
 	Variable(std::wstring_view variable = {});
 	int32_t Evaluate(Unit* pItem) const override;

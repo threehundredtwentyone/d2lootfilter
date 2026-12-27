@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Windows.h>
+#include <optional>
 #include <string>
 #include "Expression.h"
 #include "Utils.h"
@@ -9,6 +10,11 @@
 
 struct ActionResult {
 	uint32_t nEvaluatedQuantity = 0;
+	std::optional<ItemAnimationMode> evaluatedMode;
+	bool usesQuantity = false;
+	std::optional<int32_t> maxQuantity;
+	std::optional<StackTotals> inventoryStacks;
+	uint32_t inventoryCheck = 0;
 	std::vector<uint32_t> vMatchedRules;
 
 	bool bHide = false;

@@ -14,6 +14,31 @@
 // integer (0x0D in the 1.13c block tooltip) or an unrelated address.
 // Resolve the ID through the game before reading any candidate fields.
 static std::unordered_map<Unit*, uint32_t> trackedItems;
+static InventoryTotals previousBag;
+static uint32_t stackChecks = 0;
+static uint32_t stackChanges = 0;
+static bool usesBackpack = false;
+static bool backpackDirty = false;
+
+static bool IsDrop(const Unit* item) {
+	return item->eItemAnimMode == ItemAnimationMode::GROUND ||
+		item->eItemAnimMode == ItemAnimationMode::DROPPING;
+}
+
+// In 1.13c the Alt list and cursor selection read ISINLOS independently.
+// NODRAW skips the client's normal line-of-sight update, so a drop that was
+// visible can keep its old label. Never force line of sight when showing it.
+static bool ApplyDropVisibility(Unit* item, const ActionResult& action) {
+	if (!IsDrop(item)) return false;
+	constexpr auto noDraw = static_cast<uint32_t>(UnitFlagEx::NODRAW);
+	constexpr auto inSight = static_cast<uint32_t>(UnitFlagEx::ISINLOS);
+	if (action.bHide && !ItemFilter::IsFilterDebug()) {
+		item->dwFlagEx = (item->dwFlagEx | noDraw) & ~inSight;
+		return true;
+	}
+	if (item->dwFlagEx & noDraw) item->dwFlagEx &= ~noDraw;
+	return false;
+}
 
 static bool IsTrackedItem(Unit* candidate) {
 	auto it = trackedItems.find(candidate);
@@ -164,6 +189,8 @@ void ItemFilter::ReloadFilter() {
 	
 	ITEM_ACTIONS.clear();
 	trackedItems.clear();
+	previousBag.clear();
+	usesBackpack = backpackDirty = false;
 	for (uint8_t i = 0; i < 128; i++) {
 		Unit* pUnit = FindUnitFromTable(i, UnitType::ITEM);
 		while (pUnit) {
@@ -174,9 +201,11 @@ void ItemFilter::ReloadFilter() {
 	}
 }
 
-void ItemFilter::RunRules(Unit* pItem) {
+void ItemFilter::RunRules(Unit* pItem, const StackTotals* inventory) {
 	trackedItems[pItem] = pItem->dwUnitId;
 	auto& result = ITEM_ACTIONS[pItem->dwUnitId] = ActionResult{};
+	result.inventoryCheck = stackChecks;
+	if (inventory) result.inventoryStacks = *inventory;
 	result.nEvaluatedQuantity = D2COMMON_STATLIST_GetUnitStatUnsigned(pItem, Stat::QUANTITY, 0);
 
 	for (auto& entry : GlobalRules) {
@@ -185,10 +214,12 @@ void ItemFilter::RunRules(Unit* pItem) {
 			result.vMatchedRules.push_back(rule->GetLineNumber());
 			rule->EvaluateActionResult(result, pItem);
 			if (!result.bContinue) {
-				return;
+				break;
 			}
 		}
 	}
+	if (result.inventoryStacks) usesBackpack = true;
+	ApplyDropVisibility(pItem, result);
 }
 
 bool ItemFilter::IsItem(Unit* pUnit) {
@@ -210,10 +241,24 @@ POINT ItemFilter::ScreenToAutomap(int nX, int nY) {
 	return { x, y };
 }
 
+// Share one timer between UI and world drawing. A hidden item need never be
+// rendered and an inventory change need not send a packet for the ground item.
+static void PollStackRules() {
+	if (!usesBackpack) return;
+	static DWORD lastCheck = 0;
+	const DWORD now = GetTickCount();
+	if (backpackDirty || now - lastCheck >= 100) {
+		lastCheck = now;
+		backpackDirty = false;
+		ItemFilter::RefreshStackRules();
+	}
+}
+
 void __stdcall ItemFilter::DrawGameUI() {
 	if (!ItemFilter::IsLoaded()) {
 		ItemFilter::ReloadFilter();
 	}
+	PollStackRules();
 	D2CLIENT_DrawGameUI();
 }
 
@@ -225,8 +270,13 @@ void ItemFilter::HandlePacket(uint8_t* pBitStream, D2GSServerToClientPacketHandl
 	0x9d: [uint8_t[0x28] unk?] [uint8_t[...] itemData]
 	*/
 	uint32_t unitId = *(uint32_t*)&pBitStream[4];
+	const auto action = static_cast<ItemAction>(pBitStream[1]);
 
 	pHandler(pBitStream);
+	// Several pickup packets can arrive together. Sample once on the next
+	// frame, even when the merged unit has already been removed.
+	if (action != ItemAction::NEW_GROUND && action != ItemAction::OLD_GROUND)
+		backpackDirty = true;
 
 	Unit* pItem = FindUnit(unitId, UnitType::ITEM);
 	if (pItem == NULL) {
@@ -260,15 +310,72 @@ BOOL __stdcall ItemFilter::GetItemName(Unit* pItem, wchar_t* pBuffer, uint32_t d
 	return ret;
 }
 
+static StackTotals TotalsFor(const InventoryTotals& bag, uint32_t line) {
+	auto it = bag.find(line);
+	return it == bag.end() ? StackTotals{} : it->second;
+}
+
 // Stack updates can arrive without a move packet. Check before testing any
 // action flags, since a quantity threshold can enable a previously unmatched rule.
 static bool HasCurrentDisplayActions(Unit* pItem) {
 	if (!ItemFilter::HasActions(pItem)) return false;
-	if (ITEM_ACTIONS.at(pItem->dwUnitId).nEvaluatedQuantity !=
-		D2COMMON_STATLIST_GetUnitStatUnsigned(pItem, Stat::QUANTITY, 0)) {
+	auto& cached = ITEM_ACTIONS.at(pItem->dwUnitId);
+	// A drop may have been outside the live tables during the last change.
+	// Compare once per sample, never walk the backpack from a drawing loop.
+	if (cached.inventoryStacks && cached.inventoryCheck != stackChecks) {
+		cached.inventoryCheck = stackChecks;
+		const auto totals = TotalsFor(previousBag, pItem->dwLineId);
+		if (*cached.inventoryStacks != totals) {
+			ItemFilter::RunRules(pItem, &totals);
+			return true;
+		}
+	}
+	if ((cached.evaluatedMode && *cached.evaluatedMode != pItem->eItemAnimMode) ||
+		(cached.usesQuantity &&
+		 cached.nEvaluatedQuantity != D2COMMON_STATLIST_GetUnitStatUnsigned(pItem, Stat::QUANTITY, 0)) ||
+		(cached.maxQuantity && *cached.maxQuantity != ReadMaxQuantity(pItem))) {
 		ItemFilter::RunRules(pItem);
 	}
 	return true;
+}
+
+// Read the live unit tables used by /reload, including hidden and uncached
+// drops. Never retain a unit pointer across frames for this traversal.
+template<class Visitor>
+static void VisitLiveItems(Visitor visit) {
+	for (auto* tables : {D2CLIENT_ServerSideUnitHashTables, D2CLIENT_ClientSideUnitHashTables}) {
+		if (!tables) continue;
+		for (auto* head : tables[static_cast<int>(UnitType::ITEM)].table) {
+			auto* unit = head;
+			for (unsigned n = 0; unit && n < 4096; ++n) {
+				auto* next = unit->pRoomNext;
+				if (ItemFilter::IsItem(unit) && unit->pItemData) visit(unit);
+				if (next == unit) break;
+				unit = next;
+			}
+		}
+	}
+}
+
+void ItemFilter::RefreshStackRules() {
+	if (!usesBackpack) return;
+	auto* player = D2CLIENT_GetPlayerUnit();
+	if (!player || !player->pInventory) return;
+	auto bag = ReadBackpack();
+	++stackChecks;
+	if (bag == previousBag) return;
+	++stackChanges;
+	VisitLiveItems([&](Unit* item) {
+		const auto totals = TotalsFor(bag, item->dwLineId);
+		if (totals == TotalsFor(previousBag, item->dwLineId)) return;
+		auto it = ITEM_ACTIONS.find(item->dwUnitId);
+		if (it != ITEM_ACTIONS.end() && trackedItems.contains(item)) {
+			// Keep unrelated random rolls, styles and alerts untouched.
+			if (!it->second.inventoryStacks) return;
+		} else if (!IsDrop(item)) return;
+		RunRules(item, &totals);
+	});
+	previousBag = std::move(bag);
 }
 
 void __stdcall ItemFilter::HandleItemName(Unit* pItem, wchar_t* pBuffer, uint32_t dwSize) {
@@ -298,8 +405,9 @@ void __stdcall ItemFilter::AUTOMAP_Draw() {
 		if (pItem == NULL) {
 			continue;
 		}
-		if (HasActions(pItem)
-			&& ITEM_ACTIONS[pItem->dwUnitId].bMinimapIcon) {
+		if (HasCurrentDisplayActions(pItem)
+			&& ITEM_ACTIONS[pItem->dwUnitId].bMinimapIcon
+			&& !ApplyDropVisibility(pItem, ITEM_ACTIONS.at(pItem->dwUnitId))) {
 			POINT p = ScreenToAutomap(pItem->pStaticPath->nXPos, pItem->pStaticPath->nYPos);
 			D2GFX_DrawSolidRectEx(p.x - 5, p.y - 5, p.x + 5, p.y + 5, ITEM_ACTIONS[pItem->dwUnitId].nMinimapIconPaletteIndex, DrawMode::NORMAL);
 		}
@@ -308,10 +416,12 @@ void __stdcall ItemFilter::AUTOMAP_Draw() {
 
 //nXpos and nYpos don't appear to be right...
 BOOL __fastcall ItemFilter::UNITDRAW_DrawUnit(Unit* pUnit, uint32_t dwColorTint, int nXpos, int nYpos, BOOL bFade, BOOL bDrawOverlays) {
-	if (HasActions(pUnit)
-		&& ITEM_ACTIONS[pUnit->dwUnitId].bMinimapIcon) {
-		//this seems janky, but is used to queue up items to be drawn on automap
-		AUTOMAP_ITEMS.push(pUnit->dwUnitId);
+	if (pUnit && pUnit->dwUnitType == UnitType::PLAYER && !ITEM_ACTIONS.empty())
+		PollStackRules();
+	if (HasCurrentDisplayActions(pUnit)) {
+		const auto& result = ITEM_ACTIONS.at(pUnit->dwUnitId);
+		if (ApplyDropVisibility(pUnit, result)) return FALSE;
+		if (result.bMinimapIcon) AUTOMAP_ITEMS.push(pUnit->dwUnitId);
 	}
 	return D2CLIENT_UNITDRAW_DrawUnit(pUnit, dwColorTint, nXpos, nYpos, bFade, bDrawOverlays);
 }
@@ -431,9 +541,10 @@ void __stdcall ItemFilter::DrawGroundItemRect(DWORD retAddress, BOOL isHovered, 
 	if ((isHovered || eDrawMode == DrawMode::NORMAL) && IsFilterDebug()) {
 		DrawDebugInfo(pItem, nXStart, nYStart, nXEnd, nYEnd);
 	}
-	if (HasActions(pItem)
+	if (HasCurrentDisplayActions(pItem)
 		&& (pItem->eItemAnimMode == ItemAnimationMode::DROPPING
 			|| pItem->eItemAnimMode == ItemAnimationMode::GROUND)) {
+		if (ApplyDropVisibility(pItem, ITEM_ACTIONS.at(pItem->dwUnitId))) return;
 		nPaletteIndex = ITEM_ACTIONS[pItem->dwUnitId].bBackgroundPaletteIndexSet ? ITEM_ACTIONS[pItem->dwUnitId].nBackgroundPaletteIndex : nPaletteIndex;
 		if (ITEM_ACTIONS[pItem->dwUnitId].bBorderPaletteIndexSet) {
 			auto pad = 1;
@@ -463,18 +574,33 @@ void __stdcall ItemFilter::DrawInventoryItemRect(Unit* pItem, uint32_t nXStart, 
 
 //returns result of nodraw flag shift
 BOOL __fastcall ItemFilter::IsUnitNoDraw(Unit* pUnit) {
-	if (HasActions(pUnit)) {
-		if (ITEM_ACTIONS[pUnit->dwUnitId].bHide
-				&& !IsFilterDebug()) {
-			pUnit->dwFlagEx |= static_cast<std::underlying_type_t<UnitFlagEx>>(UnitFlagEx::NODRAW);
-		} else {
-			pUnit->dwFlagEx &= ~(static_cast<std::underlying_type_t<UnitFlagEx>>(UnitFlagEx::NODRAW));
-		}
+	if (HasCurrentDisplayActions(pUnit)) {
+		ApplyDropVisibility(pUnit, ITEM_ACTIONS.at(pUnit->dwUnitId));
 	}
 	return pUnit->dwFlagEx >> 0x12;
 }
 
 BOOL __stdcall ItemFilter::CallCommand(char* sCmd) {
+	if (!strcmp(sCmd, "/stackcheck")) {
+		INFO_LOG(std::format(L"Stack v5 | checks {} | changes {} | debug {}", stackChecks, stackChanges, IsFilterDebug()));
+		unsigned keys = 0;
+		VisitLiveItems([&](Unit* item) {
+			if (item->eItemAnimMode != ItemAnimationMode::GROUND || GetItemCode(item) != L"key") return;
+			if (++keys > 3) return;
+			auto it = ITEM_ACTIONS.find(item->dwUnitId);
+			const auto bag = ReadInventoryStacks(item);
+			const auto line = it == ITEM_ACTIONS.end() || it->second.vMatchedRules.empty() ? 0u : it->second.vMatchedRules.back();
+			INFO_LOG(std::format(L"Key #{} | bag {}/{} | line {} | {} | NoDraw {} | LOS {}", item->dwUnitId,
+				bag.quantity, bag.capacity, line, it == ITEM_ACTIONS.end() ? L"uncached" : (it->second.bHide ? L"Hide" : L"Show"),
+				bool(item->dwFlagEx & static_cast<uint32_t>(UnitFlagEx::NODRAW)),
+				bool(item->dwFlagEx & static_cast<uint32_t>(UnitFlagEx::ISINLOS))));
+			if (it != ITEM_ACTIONS.end() && it->second.inventoryStacks && *it->second.inventoryStacks != bag) {
+				INFO_LOG(std::format(L"Pending inventory update (cached {})", it->second.inventoryStacks->quantity));
+			}
+		});
+		if (!keys) PrintGameString(L"No ground keys found", TextColor::WHITE);
+		return FALSE;
+	}
 	if (!strncmp(sCmd, CMD_RELOAD, strlen(CMD_RELOAD))) {
 		ItemFilter::ReloadFilter();
 		return FALSE;

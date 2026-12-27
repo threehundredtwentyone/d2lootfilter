@@ -58,6 +58,9 @@ static int32_t GetCraftAffixLevel(Unit* pUnit) {
 }
 
 static const utility::string_umap<std::wstring, GlobalVariableFunction> GlobalVariables = {
+    { L"MaxQuantity", &GetMaxQuantity },
+    { L"InventoryQuantity", &GetInventoryQuantity },
+    { L"InventoryMaxQuantity", &GetInventoryMaxQuantity },
     { L"Filter Level", &GetFilterLevel },
     { L"Ping Level", &GetPingLevel },
     { L"Character Level", &GetPlayerLevel },
@@ -263,6 +266,10 @@ int32_t Call::EvaluateChargedSkill(Unit* pItem, Stat stat, const std::vector<int
 }
 
 int32_t Call::EvaluateStat(Unit* pItem, Stat stat, const std::vector<int32_t>& args) const {
+    if (stat == Stat::QUANTITY && pItem) {
+        if (auto it = ITEM_ACTIONS.find(pItem->dwUnitId); it != ITEM_ACTIONS.end())
+            it->second.usesQuantity = true;
+    }
     int32_t layer = 0;
     if (args.size() > 0) layer = args[0];
     int32_t value = D2COMMON_STATLIST_GetUnitStatUnsigned(pItem, stat, layer);

@@ -242,6 +242,8 @@ void WeaponCondition::Initialize(uint32_t nLineNumber, const utility::string_uma
 bool PriceCondition::Evaluate(Unit* pItem) {
 	Unit* pPlayer = D2CLIENT_GetPlayerUnit();
 	if (pItem != NULL && pPlayer != NULL) {
+		if (auto it = ITEM_ACTIONS.find(pItem->dwUnitId); it != ITEM_ACTIONS.end())
+			it->second.usesQuantity = true;
 		int nPrice = D2COMMON_ITEMS_GetTransactionCost(pPlayer, pItem, D2CLIENT_GetDifficulty(), D2CLIENT_GetQuestFlags(), 0x201, 1);
 		m_Left.SetValue(nPrice);
 		return m_Expression->Evaluate(pItem);
@@ -255,7 +257,16 @@ void PriceCondition::Initialize(uint32_t nLineNumber, const utility::string_umap
 };
 
 bool QuantityCondition::Evaluate(Unit* pItem) {
-	m_Left.SetValue(D2COMMON_STATLIST_GetUnitStatUnsigned(pItem, Stat::QUANTITY, 0));
+	switch (m_Type) {
+	case ConditionType::MAXQUANTITY: m_Left.SetValue(GetMaxQuantity(pItem)); break;
+	case ConditionType::INVENTORYQUANTITY: m_Left.SetValue(GetInventoryQuantity(pItem)); break;
+	case ConditionType::INVENTORYMAXQUANTITY: m_Left.SetValue(GetInventoryMaxQuantity(pItem)); break;
+	default:
+		if (auto it = ITEM_ACTIONS.find(pItem->dwUnitId); it != ITEM_ACTIONS.end())
+			it->second.usesQuantity = true;
+		m_Left.SetValue(D2COMMON_STATLIST_GetUnitStatUnsigned(pItem, Stat::QUANTITY, 0));
+		break;
+	}
 	return m_Expression->Evaluate(pItem);
 }
 
@@ -265,6 +276,8 @@ void QuantityCondition::Initialize(uint32_t nLineNumber, const utility::string_u
 };
 
 bool ModeCondition::Evaluate(Unit* pItem) {
+	if (auto it = ITEM_ACTIONS.find(pItem->dwUnitId); it != ITEM_ACTIONS.end())
+		it->second.evaluatedMode = pItem->eItemAnimMode;
 	m_Left.SetValue(static_cast<int32_t>(pItem->eItemAnimMode));
 	return m_Expression->Evaluate(pItem);
 }

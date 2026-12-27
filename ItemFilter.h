@@ -23,7 +23,8 @@ public:
 	static void Initialize();
 
 	static void ReloadFilter();
-	static void RunRules(Unit* pItem);
+	static void RunRules(Unit* pItem, const StackTotals* inventory = nullptr);
+	static void RefreshStackRules();
 
 	static bool IsLoaded() { return Instance->m_Config.IsLoaded(); }
 	static void LoadSettings() { Instance->m_Config.LoadSettings(); }

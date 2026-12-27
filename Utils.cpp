@@ -10,6 +10,7 @@
 #include "D2Structs.h"
 #include "D2Ptrs.h"
 #include "mINI.h"
+#include "Globals.h"
 
 #pragma comment(lib, "Version.Lib")
 
@@ -104,6 +105,7 @@ Unit* FindUnit(uint32_t unitId, UnitType type) {
 }
 
 uint32_t __fastcall GetDllOffset(uint32_t baseAddress, int offset) {
+    if (!baseAddress) return 0;
     DEBUG_LOG(std::format(L"baseAddress: {}\n", baseAddress));
     DEBUG_LOG(std::format(L"offset: {}\n", offset));
     DEBUG_LOG(std::format(L"return: {}\n", baseAddress + offset));
@@ -170,6 +172,83 @@ std::vector<std::wstring> split(std::wstring_view stringToSplit, std::wstring_vi
 ItemsTxt* GetItemsTxt(Unit* pUnit) {
     return &D2COMMON_ItemDataTbl->pItemsTxt[pUnit->dwLineId];
 }
+
+static_assert(offsetof(ItemsTxt, nStackable) == 0x132);
+static_assert(offsetof(ItemData, pNextItem) == 0x64);
+
+int32_t ReadMaxQuantity(Unit* item) {
+    auto* table = D2COMMON_ItemDataTbl;
+    if (!item || !table || !table->pItemsTxt || table->nItemsTxtRecordCount <= 0 ||
+        item->dwLineId >= static_cast<uint32_t>(table->nItemsTxtRecordCount)) return 0;
+    const auto* row = GetItemsTxt(item);
+    if (!row->nStackable) return 0;
+    const auto bonus = static_cast<int32_t>(D2COMMON_STATLIST_GetUnitStatUnsigned(item, Stat::ITEM_EXTRA_STACK, 0));
+    return static_cast<int32_t>(std::clamp<int64_t>(int64_t(row->dwMaxStack) + bonus, 0, 511));
+}
+
+template<class Visitor>
+static void VisitBackpack(Visitor visit) {
+    auto* player = D2CLIENT_GetPlayerUnit();
+    auto* inv = player ? player->pInventory : nullptr;
+    if (!inv) return;
+    auto* current = inv->pFirstItem;
+    // Bound traversal even if the client is updating the list.
+    for (uint32_t i = 0; current && i < (std::min)(inv->dwItemCount, 4096u); ++i) {
+        if (current->dwUnitType != UnitType::ITEM || !current->pItemData) break;
+        const auto* data = current->pItemData;
+        if (current != inv->pCursorItem &&
+            current->eItemAnimMode == ItemAnimationMode::INVENTORY &&
+            data->nInvPage == InventoryPage::INVENTORY) {
+            visit(current);
+        }
+        if (current == inv->pLastItem || current == data->pNextItem) break;
+        current = data->pNextItem;
+    }
+}
+
+InventoryTotals ReadBackpack() {
+    InventoryTotals totals;
+    VisitBackpack([&](Unit* current) {
+        if (const auto capacity = ReadMaxQuantity(current)) {
+            auto& stack = totals[current->dwLineId];
+            stack.quantity += D2COMMON_STATLIST_GetUnitStatUnsigned(current, Stat::QUANTITY, 0);
+            stack.capacity += capacity;
+        }
+    });
+    return totals;
+}
+
+StackTotals ReadInventoryStacks(Unit* item) {
+    if (!ReadMaxQuantity(item)) return {};
+    StackTotals stack;
+    VisitBackpack([&](Unit* current) {
+        if (current->dwLineId == item->dwLineId) {
+            stack.quantity += D2COMMON_STATLIST_GetUnitStatUnsigned(current, Stat::QUANTITY, 0);
+            stack.capacity += ReadMaxQuantity(current);
+        }
+    });
+    return stack;
+}
+
+// Record only dependencies actually evaluated, including failed conditions.
+int32_t GetMaxQuantity(Unit* item) {
+    auto it = ITEM_ACTIONS.find(item->dwUnitId);
+    if (it == ITEM_ACTIONS.end()) return ReadMaxQuantity(item);
+    auto& value = it->second.maxQuantity;
+    if (!value) value = ReadMaxQuantity(item);
+    return *value;
+}
+
+static StackTotals GetInventoryStacks(Unit* item) {
+    auto it = ITEM_ACTIONS.find(item->dwUnitId);
+    if (it == ITEM_ACTIONS.end()) return ReadInventoryStacks(item);
+    auto& value = it->second.inventoryStacks;
+    if (!value) value = ReadInventoryStacks(item);
+    return *value;
+}
+
+int32_t GetInventoryQuantity(Unit* item) { return GetInventoryStacks(item).quantity; }
+int32_t GetInventoryMaxQuantity(Unit* item) { return GetInventoryStacks(item).capacity; }
 
 std::wstring GetItemCode(Unit* pUnit) {
     ItemsTxt* pItemTxt = GetItemsTxt(pUnit);

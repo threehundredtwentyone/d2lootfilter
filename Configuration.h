@@ -30,7 +30,9 @@ public:
 	friend class ItemFilter;
 
 	Configuration() : m_Settings{ "./item.filter", 6, 6 } {}
-	~Configuration() { SaveSettings(); }
+	// Settings are persisted by the commands that change them. Avoid file
+	// I/O and allocations from static destructors under the loader lock.
+	~Configuration() = default;
 
 	void SaveSettings();
 	void LoadSettings();

@@ -8,6 +8,8 @@ d2lootfilter is a plugin that can be used with [PlugY](http://plugy.free.fr/en/i
 * [Basic Syntax](#Basic-Syntax)
 * [Operators](#Operators)
 * [Conditions](#Conditions)
+    * [Item modes](#item-modes)
+    * [Live inventory filters](#live-inventory-filters)
     * [Stats](#Stats)
 * [Actions](#Actions)
 * [Styles](#Styles)
@@ -39,7 +41,7 @@ See what rules in your config caused the item to be shown. Set background colors
 ![image](https://user-images.githubusercontent.com/1458109/114068812-4cf5d000-986c-11eb-9795-fd7e1d6a8683.png)
 
 ### Installing
-* Download the [latest dll](https://github.com/dschu012/d2lootfilter/releases/latest/download/d2lootfilter.dll) and [item.filter](https://github.com/dschu012/d2lootfilter/blob/master/doc/ENG/item.filter) || [Forked Version](https://github.com/threehundredtwentyone/d2lootfilter/releases/tag/latest/download)
+* Download this fork's [d2lootfilter.dll](https://github.com/threehundredtwentyone/d2lootfilter/releases/download/latest/d2lootfilter.dll) and optional [sample filter](https://github.com/threehundredtwentyone/d2lootfilter/releases/download/latest/item.filter). Back up your existing filter before replacing it.
 * Follow instructions below, depending on your DLL mod loader
 
 #### For PlugY:
@@ -117,12 +119,72 @@ The operators are as followed. If no operator is specified `=` is implied.
 | Armor `<Boolean>` | Boolean True or False. True if item is any armor. |
 | Weapon `<Boolean>` | Boolean True or False. True if item is any weapon. |
 | Quantity `<Operator> <Number>` | Current stack count, e.g. `Quantity >= 10` |
+| MaxQuantity `<Operator> <Number>` | Stack capacity including bonuses, capped at 511. Zero for non-stackable items. |
+| InventoryQuantity `<Operator> <Number>` | Total quantity in matching backpack stacks. |
+| InventoryMaxQuantity `<Operator> <Number>` | Total capacity of those existing stacks, excluding empty slots. |
+| Mode `<Operator> <Number>` | Current state of the item being evaluated. See [Item modes](#item-modes). |
 | Sockets `<Operator> <Number>` | Number of sockets |
 | Width `<Operator> <Number>` | Width of item in inventory |
 | Height `<Operator> <Number>` | Height of item in inventory |
 | Stats `<Expression>` | Expression that evaluates to true or false to filter an item based on stats. More details can be found in [Stats](#Stats) |
 | HasWeight `<Expression>` | Expression that evaluates to true or false to filter an item based "Weight" (see [Actions](#Actions)) |
 
+
+### Item modes
+
+The mode describes the item being filtered, independently of the backpack contents.
+
+| Mode | State |
+|---|---|
+| 0 | Stored in inventory, cube or stash |
+| 1 | Equipped |
+| 2 | In the belt |
+| 3 | Lying on the ground |
+| 4 | On the cursor |
+| 5 | Dropping, before landing |
+| 6 | Inserted in a socket |
+
+`Mode 3` means `Mode = 3`. Use `Mode 3, 5` to include both falling and landed drops.
+
+### Live inventory filters
+
+Inventory filters work without a mode condition. Place this example before
+other key rules. It shows keys for non-Assassins carrying fewer than 12 keys.
+Picking up the twelfth key hides keys already on the ground. Using one brings
+them back into view without `/reload`.
+
+```text
+Show
+    Type Key
+    PlayerClass != Assassin
+    InventoryQuantity < 12
+
+Hide
+    Type Key
+```
+
+Use `/stackcheck` to see the number of inventory checks, the current key count,
+the last matching rule line and the visibility flags for up to three ground keys.
+At 12 keys the example should report `Hide | NoDraw true | LOS false`. When
+showing a key again, the game determines line of sight. A key out of sight may
+still report `LOS false`. Backpack updates are grouped on the next UI or player
+frame, with a 100 ms fallback for changes without an item event. An unchanged
+backpack skips the full traversal of live items.
+This command does not reload the filter. Debug mode forces hidden items to be visible.
+
+Backpack totals include all stacks of the same base item, including the evaluated
+stack if it is in the backpack. They exclude equipment, belt, cube, stash and
+cursor. Both totals are zero if there is no matching stack. Matching base items
+are not necessarily interchangeable. Scrolls and tomes have different base items.
+
+To display both the individual stack and the backpack total, use this separate example.
+
+```text
+Show
+    MaxQuantity > 0
+    SetName {Name} [{Quantity}/{MaxQuantity}]
+    SetDescription {Description}{Newline}Bag {InventoryQuantity}/{InventoryMaxQuantity}
+```
 
 ### Stats
 
@@ -142,6 +204,10 @@ Stats are expressions that evaluate to true or false. i.e `"All Resists > 0 and 
 e.x. `Max(Stat(39), Stat(43), Stat(41), Stat(45)) > 0` can be used to filter the existance of any resistance and `MinIn(Stat(39), Stat(43), Stat(41), Stat(45)) > 0` for all resistances
 
 ### Actions
+
+Use `SetName {Name} [{Quantity}/{MaxQuantity}]` for one stack and
+`SetDescription {Description}{Newline}Bag {InventoryQuantity}/{InventoryMaxQuantity}`
+for backpack totals. All four placeholders work in either action.
 
 * Name and Description can use the following color tokens. `{White}`, `{Red}`, `{Green}`, `{Blue}`, `{Gold}`, `{Gray}`, `{Black}`, `{Tan}`, `{Orange}`, `{Yellow}`, `{Purple}`, `{Dark Green}`.
 * Name and Description can use the following special tokens: `{Price}` (Item Price), `{Sockets}` (Number of sockets), `{Quantity}` (current stack count, e.g. `SetName {Name} [{Quantity}]`). This displays the count without changing it.
@@ -200,6 +266,7 @@ The filter has a few in-game commands for changing settings.
 | Command | Description |
 |-|-|
 | `/reload` | Reloads your filter. |
+| `/stackcheck` | Reports backpack updates and ground key visibility. See [Live inventory filters](#live-inventory-filters). |
 | `/debug` | Toggles debugging. |
 | `/test <number>` | Tests a specific rule (by line number) against your currently hovered mouse item. |
 | `/filterlevel <number>` | Change the filter level. |
