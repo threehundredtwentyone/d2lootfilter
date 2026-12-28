@@ -4,6 +4,7 @@ d2lootfilter is a plugin that can be used with [PlugY](http://plugy.free.fr/en/i
 
 * [Sample Filter](doc/ENG/item.filter)
 * [Features](#Features)
+* [Conditions and actions added in this fork](#conditions-and-actions-added-in-this-fork)
 * [Installing](#Installing)
 * [Basic Syntax](#Basic-Syntax)
 * [Operators](#Operators)
@@ -41,6 +42,28 @@ Example with custom item name/border/background color/inventory background color
 See what rules in your config caused the item to be shown. Set background colors for charms/items to quickly find charms that need to be replaced etc...
 
 ![image](https://user-images.githubusercontent.com/1458109/114068812-4cf5d000-986c-11eb-9795-fd7e1d6a8683.png)
+
+### Conditions and actions added in this fork
+
+Compared with [dschu012/d2lootfilter](https://github.com/dschu012/d2lootfilter/tree/69f8f1b52250e4f427ba9cbece3ee5f7e927e4a3), this fork adds four [conditions](#conditions) and extends two existing [actions](#actions). Use the condition to test a value and the matching placeholder in either `SetName` or `SetDescription` to display it.
+
+| Condition | Action placeholder | Value |
+| --- | --- | --- |
+| `Quantity` | `{Quantity}` | Number of units in the item being evaluated. |
+| `MaxQuantity` | `{MaxQuantity}` | Maximum stack size for that item, including bonuses. |
+| `InventoryQuantity` | `{InventoryQuantity}` | Total units in matching backpack stacks, matching belt columns for potions, or corresponding tomes for scrolls. |
+| `InventoryMaxQuantity` | `{InventoryMaxQuantity}` | Combined capacity of those stacks, columns or tomes. |
+
+This rule shows the stack count in the item name and the inventory totals in the tooltip.
+
+```text
+Show
+    MaxQuantity > 0
+    SetName {Name} [{Quantity}/{MaxQuantity}]
+    SetDescription {Description}{Newline}Inventory {InventoryQuantity}/{InventoryMaxQuantity}
+```
+
+See [live inventory filters](#live-inventory-filters) for belt and tome examples.
 
 ### Installing
 * Download this fork's [d2lootfilter.dll](https://github.com/threehundredtwentyone/d2lootfilter/releases/download/latest/d2lootfilter.dll) and optional [sample filter](https://github.com/threehundredtwentyone/d2lootfilter/releases/download/latest/item.filter). Back up your existing filter before replacing it.
