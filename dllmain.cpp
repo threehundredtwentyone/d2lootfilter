@@ -22,18 +22,6 @@ BOOL DllAttach() {
         return FALSE;
     }
 
-    // D2SE 1.13c compatibility test: retain already loaded modules through
-    // process exit. Never load a missing game DLL from DllMain.
-    if (version == D2Version::V113c) {
-        const char* const modules[] = {"D2Client.dll", "D2Common.dll", "D2Gfx.dll",
-                                       "D2Lang.dll", "D2Win.dll"};
-        for (const char* name : modules) {
-            HMODULE module = nullptr;
-            if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_PIN, name, &module))
-                return FALSE;
-        }
-    }
-
     ItemFilter::Initialize();
     return TRUE;
 }
