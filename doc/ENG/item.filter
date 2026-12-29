@@ -796,14 +796,31 @@ Show
 Continue
 
 Show
+	Type Key
+	SetName Key ({Quantity})
+Continue
+
+Show
     Type Scroll of Identify
     SetName ID
 	SetBackgroundColor Red
 Continue
 
 Show
+    Type Tome of Identify
+    SetName ID {Quantity}
+	SetBackgroundColor Red
+Continue
+
+Show
     Type Scroll of Town Portal
     SetName TP
+	SetBackgroundColor Blue
+Continue
+
+Show
+    Type Tome of Town Portal
+    SetName TP {Quantity}
 	SetBackgroundColor Blue
 Continue
 
@@ -2981,29 +2998,35 @@ Show
 	
 Show
 	Class Healing Potion
+	InventoryQuantity < InventoryMaxQuantity
 	CharacterLevel <= 15
 	
 Show
 	Class Healing Potion
+	InventoryQuantity < InventoryMaxQuantity
 	Code != hp1
 	CharacterLevel < 65
 
 Show
 	Class Healing Potion
+	InventoryQuantity < InventoryMaxQuantity
 	Code hp5
 	CharacterLevel >= 65
 	
 Show
 	Class Mana Potion
+	InventoryQuantity < InventoryMaxQuantity
 	CharacterLevel <= 20
 	
 Show
 	Class Mana Potion
+	InventoryQuantity < InventoryMaxQuantity
 	Code != mp1
 	CharacterLevel < 80
 
 Show
 	Class Mana Potion
+	InventoryQuantity < InventoryMaxQuantity
 	Code mp5
 	CharacterLevel >= 80
 
@@ -3023,47 +3046,18 @@ Show
 #show scrolls
 Show
     Type Scroll of Town Portal
-	CharacterLevel < 70
+	InventoryQuantity < InventoryMaxQuantity
 
 Show	
 	Type Scroll of Identify
-	CharacterLevel < 70
+	InventoryQuantity < InventoryMaxQuantity
 
 #show keys
 Show
-    Type Key
+	Type Key
 	PlayerClass != Assassin
-	CharacterLevel < 20
-	Price = 22
-	SetName Key{Gray}(1)
-
-Show
-    Type Key
-	PlayerClass != Assassin
-	CharacterLevel < 30
-	Price = 44
-	SetName K{Gray}(2)
-
-Show
-    Type Key
-	PlayerClass != Assassin
-	CharacterLevel < 60
-	Price = 66
-	SetName K(3)
-
-Show
-    Type Key
-	PlayerClass != Assassin
-	Price = 88
-	SetName K(4)
+	InventoryQuantity < 12
 	
-Show
-    Type Key
-	PlayerClass != Assassin
-	Price > 88
-	SetName K{Gold}(5+)
-
-#show arrows and bolts an amazon
 #Show
 #    Type Arrows, Bolts
 #    PlayerClass Amazon
