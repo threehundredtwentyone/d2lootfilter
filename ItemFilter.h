@@ -10,7 +10,7 @@ typedef void(__fastcall* D2GSServerToClientPacketHandlerFn)(uint8_t* pBitstream)
 class ItemFilter
 {
 private:
-	Configuration m_Config;
+	inline static Configuration m_Config;
 
 	ItemFilter();
 
@@ -26,12 +26,12 @@ public:
 	static void RunRules(Unit* pItem, const StackTotals* inventory = nullptr);
 	static void RefreshStackRules();
 
-	static bool IsLoaded() { return Instance->m_Config.IsLoaded(); }
-	static void LoadSettings() { Instance->m_Config.LoadSettings(); }
-	static void SaveSettings() { Instance->m_Config.SaveSettings(); }
+	static bool IsLoaded() { return m_Config.IsLoaded(); }
+	static void LoadSettings();
+	static void SaveSettings() { m_Config.SaveSettings(); }
 
-	static int32_t& FilterLevel() { return Instance->m_Config.m_Settings.nFilterLevel; }
-	static int32_t& PingLevel() { return Instance->m_Config.m_Settings.nPingLevel; }
+	static int32_t& FilterLevel() { return m_Config.m_Settings.nFilterLevel; }
+	static int32_t& PingLevel() { return m_Config.m_Settings.nPingLevel; }
 	
 	static void ToggleDebug();
 	static void DebugRule(uint32_t nLineNumber);

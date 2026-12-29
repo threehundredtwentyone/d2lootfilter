@@ -330,6 +330,19 @@ The first time you join a game with the plugin loaded it should create a `d2loot
 | PingLevel | Used to dynamically change how strict drop notification are while playing. Default: `6` |
 
 
+#### Hidden drop sounds in item.filter (1.13c)
+
+With a DLL that supports `PlayHiddenDrops`, put **one** of these lines anywhere in the file, for example just before the final `Hide`. It applies globally, including to earlier rules. The first valid setting wins. Remove or comment out the line before reverting to an older DLL, since older parsers may skip a rule or hide items unexpectedly.
+
+| Line in item.filter | Sound for hidden items |
+|-|-|
+| `PlayHiddenDrops False` | Silent. This is also the default when omitted. |
+| `PlayHiddenDrops True` | Always audible. |
+| `PlayHiddenDrops "Ping Level" >= 4` | Audible at ping level 4 or higher. |
+| `PlayHiddenDrops "Ping Level" = 4` | Audible only at level 4. |
+
+Use `/reload` after editing the file. Changing the ping level with `/pl 4` or `/pinglevel 4` applies the sound setting immediately to subsequent drops. Visible items keep their normal sounds. The setting does not affect item visibility or chat notifications.
+
 ### In Game Commands
 
 The filter has a few in-game commands for changing settings.
@@ -337,7 +350,7 @@ The filter has a few in-game commands for changing settings.
 | Command | Description |
 |-|-|
 | `/reload` | Reloads your filter. |
-| `/mutedrops` | Toggles muting hidden drops for this session and reports the number muted. Experimental, 1.13c only, enabled at launch. |
+| `/mutedrops` | Toggles muting hidden drops until the next `/reload`, `/pl`, `/pinglevel` or restart. Reports the number muted. 1.13c only. |
 | `/stackcheck` | Reports inventory updates and ground key, scroll or potion visibility. See [Live inventory filters](#live-inventory-filters). |
 | `/debug` | Toggles debugging. |
 | `/test <number>` | Tests a specific rule (by line number) against your currently hovered mouse item. |
@@ -346,7 +359,7 @@ The filter has a few in-game commands for changing settings.
 
 #### Testing hidden drop sounds on 1.13c
 
-With debug mode off, compare a hidden drop and a visible drop. The client should play the falling and impact sounds only for the visible one. Type `/mutedrops` to restore normal audio, repeat the comparison, then type it again to enable muting. The counter is cumulative for the session. This command leaves the filter and INI files unchanged.
+With debug mode off and `PlayHiddenDrops False`, compare a hidden drop and a visible drop. The client should play the falling and impact sounds only for the visible one. Type `/mutedrops` to restore normal audio, repeat the comparison, then type it again to enable muting. The counter is cumulative for the session. This command leaves the filter and INI files unchanged.
 
 The decision uses the final rule result when the item packet finishes. A later change in visibility (for example, a rule matching only `Mode 3` after the item lands) cannot cancel a sound already scheduled. Debug mode shows hidden items and lets their sounds through. If the client entry point differs from the expected 1.13c code, the command reports that muting is unavailable.
 

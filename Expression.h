@@ -232,6 +232,7 @@ protected:
 	static std::unique_ptr<Expression> _expression(Tokenizer& t, Variable* lhs = nullptr);
 public:
 	static std::unique_ptr<Expression> Parse(const wchar_t* expression);
+	static std::unique_ptr<Expression> ParsePingCondition(const wchar_t* expression);
 	static std::unique_ptr<Expression> Parse(const wchar_t* expression, Variable* lhs);
 	static std::unique_ptr<Expression> ParseCall(const wchar_t* args, Token func);
 };

@@ -172,9 +172,72 @@ static void testDropSounds(Configuration& config) {
     live = &item;
     soundPacket(nullptr);
     assert(played == 6);
+
+    auto loadSound = [](const char* setting) {
+        std::ofstream("item.filter") << setting << "\nShow\n Quantity >= 10\nHide\n";
+        ItemFilter::LoadSettings();
+        assert(GlobalRules.size() == 2 && GlobalRules.contains(2) && GlobalRules.contains(4));
+    };
+    auto checkSound = [&](bool audible) {
+        unsigned before = played;
+        ItemFilter::HandlePacket(packet, soundPacket);
+        assert(played == before + unsigned(audible));
+        assert(ITEM_ACTIONS.at(99).bHide == (quantity < 10));
+    };
+    loadSound("PlayHiddenDrops True");
+    checkSound(true);
+    loadSound("PlayHiddenDrops False");
+    checkSound(false);
+    quantity = 10;
+    checkSound(true);
+    quantity = 1;
+    char low[] = "/pl 3", high[] = "/pinglevel 4", above[] = "/pl 5";
+    assert(!ItemFilter::CallCommand(low));
+    loadSound("PlayHiddenDrops\t\"Ping Level\" >= 4  # only from level 4");
+    checkSound(false);
+    assert(!ItemFilter::CallCommand(high));
+    checkSound(true);
+    assert(!ItemFilter::CallCommand(above));
+    checkSound(true);
+    assert(!ItemFilter::CallCommand(toggle));
+    checkSound(false);
+    char reload[] = "/reload";
+    assert(!ItemFilter::CallCommand(reload));
+    checkSound(true);
+    assert(!ItemFilter::CallCommand(low));
+    checkSound(false);
+    loadSound("PlayHiddenDrops \"Ping Level\" = 3");
+    checkSound(true);
+    loadSound("# no directive");
+    checkSound(false);
+    // A standalone setting immediately before the final Hide must neither
+    // discard the preceding Show block nor add a rule of its own.
+    std::ofstream("item.filter") << "Show\n Quantity >= 10\n\nPlayHiddenDrops True\nHide";
+    ItemFilter::LoadSettings();
+    assert(GlobalRules.size() == 2 && GlobalRules.contains(1) && GlobalRules.contains(5));
+    checkSound(true);
+    quantity = 10;
+    checkSound(true);
+    quantity = 1;
+    int beforeErrors = errors;
+    std::ofstream("item.filter") << "PlayHiddenDrops False\nPlayHiddenDrops True\nHide\n";
+    ItemFilter::LoadSettings();
+    checkSound(false);
+    loadSound("PlayHiddenDrops \"Item Level\" > 0");
+    checkSound(false);
+    loadSound("PlayHiddenDrops \"Ping Level\" >");
+    checkSound(false);
+    loadSound("PlayHiddenDrops");
+    checkSound(false);
+    loadSound("PlayHiddenDrop True"); // A typo before the first block must not hide everything.
+    quantity = 10;
+    checkSound(true);
+    assert(errors == beforeErrors + 5);
+    std::wcout << L"Global and ping-dependent hidden drop audio passed" << std::endl;
+    unsigned beforeRestore = played;
     Hooking::RestoreAll();
     ItemFilter::HandlePacket(packet, soundPacket);
-    assert(played == 7);
+    assert(played == beforeRestore + 1);
     std::wcout << L"Drop audio, toggle, debug and hook restoration passed" << std::endl;
 }
 

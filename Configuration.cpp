@@ -62,6 +62,7 @@ void Configuration::LoadSettings() {
 
 	GlobalRules.clear();
 	GlobalStyles.clear();
+	m_PlayHiddenDrops.reset();
 
 	uint32_t tokenLineNumber = 0;
 	uint32_t currentLineNumber = 0;
@@ -80,11 +81,29 @@ void Configuration::LoadSettings() {
 		if (line.length() == 0) {
 			continue;
 		}
+		// Global directives must never become an implicit Hide rule.
+		const auto keyEnd = line.find_first_of(L" \t");
+		if (line.compare(0, keyEnd, L"PlayHiddenDrops") == 0) {
+			if (m_PlayHiddenDrops) {
+				ERROR_LOG(std::format(L"Line {}: duplicate PlayHiddenDrops ignored. The setting is global.", currentLineNumber));
+				continue;
+			}
+			try {
+				m_PlayHiddenDrops = Parser::ParsePingCondition(keyEnd == std::wstring::npos ? L"" : line.c_str() + keyEnd);
+			} catch (const std::logic_error&) {
+				ERROR_LOG(std::format(L"Line {}: expected PlayHiddenDrops True, False or \"Ping Level\" >= 4.", currentLineNumber));
+			}
+			continue;
+		}
 		if (line.compare(0, 5, STYLE_STR) == 0
 			|| line.compare(0, 4, SHOW_STR) == 0
 			|| line.compare(0, 4, HIDE_STR) == 0) {
 			HandleToken(tokenLineNumber, lines);
 			tokenLineNumber = currentLineNumber;
+		}
+		if (!tokenLineNumber) {
+			ERROR_LOG(std::format(L"Line {}: unknown filter directive {}.", currentLineNumber, line));
+			continue;
 		}
 		lines.push_back(line);
 	}

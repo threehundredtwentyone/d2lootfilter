@@ -634,6 +634,24 @@ std::unique_ptr<Expression> Parser::Parse(const wchar_t* expression) {
     return expr;
 }
 
+// A global sound condition runs without an item. Only allow booleans or
+// a comparison of the live ping level with an integer.
+std::unique_ptr<Expression> Parser::ParsePingCondition(const wchar_t* expression) {
+    Tokenizer t{ expression };
+    if (!t.Match(Token::_TRUE) && !t.Match(Token::_FALSE)) {
+        if (!t.Match(Token::VARIABLE) || t.Previous().GetValue() != L"Ping Level"
+            || !(t.Match(Token::EQUALS) || t.Match(Token::BANG_EQUALS)
+                || t.Match(Token::GREATER_THAN) || t.Match(Token::GREATER_THAN_EQUALS)
+                || t.Match(Token::LESS_THAN) || t.Match(Token::LESS_THAN_EQUALS))
+            || !t.Match(Token::NUMBER)) {
+            throw std::invalid_argument("Expected True, False or a comparison with \"Ping Level\"");
+        }
+    }
+    t.RequireEnd();
+    t.Reset();
+    return _expression(t);
+}
+
 std::unique_ptr<Expression> Parser::Parse(const wchar_t* expression, Variable* lhs) {
     Tokenizer tokenizer{ expression };
     std::unique_ptr<ListExpression> list = std::make_unique<ListExpression>();

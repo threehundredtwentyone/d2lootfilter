@@ -239,6 +239,11 @@ void ItemFilter::Initialize() {
 	Instance = std::make_unique<MakeUniqueEnabler>();
 }
 
+void ItemFilter::LoadSettings() {
+	m_Config.LoadSettings();
+	muteHiddenDrops = !m_Config.PlayHiddenDrops();
+}
+
 void ItemFilter::ReloadFilter() {
 	LoadSettings();
 	INFO_LOG(std::format(L"Item Filter Loaded (PingLevel: {}, FilterLevel: {})", PingLevel(), FilterLevel()));
@@ -697,16 +702,13 @@ BOOL __stdcall ItemFilter::CallCommand(char* sCmd) {
 		return FALSE;
 	}
 
-	if (!strncmp(sCmd, CMD_PINGLEVEL, strlen(CMD_PINGLEVEL))) {
-		ItemFilter::PingLevel() = atoi(&sCmd[strlen(CMD_PINGLEVEL)]);
-		ItemFilter::SaveSettings();
-		return FALSE;
-	}
-
-	if (!strncmp(sCmd, CMD_PINGLEVEL2, strlen(CMD_PINGLEVEL2))) {
-		ItemFilter::PingLevel() = atoi(&sCmd[strlen(CMD_PINGLEVEL2)]);
-		ItemFilter::SaveSettings();
-		return FALSE;
+	for (const char* command : { CMD_PINGLEVEL, CMD_PINGLEVEL2 }) {
+		if (!strncmp(sCmd, command, strlen(command))) {
+			PingLevel() = atoi(sCmd + strlen(command));
+			muteHiddenDrops = !m_Config.PlayHiddenDrops();
+			SaveSettings();
+			return FALSE;
+		}
 	}
 
 	if (!strncmp(sCmd, CMD_DEBUG, strlen(CMD_DEBUG))) {

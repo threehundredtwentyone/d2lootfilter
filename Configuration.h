@@ -17,6 +17,7 @@ struct Settings {
 class Configuration {
 private:
 	Settings m_Settings;
+	std::unique_ptr<Expression> m_PlayHiddenDrops;
 	bool m_Loaded = false;
 
 	void HandleToken(uint32_t lineNumber, std::vector<std::wstring>& lines);
@@ -37,5 +38,6 @@ public:
 	void SaveSettings();
 	void LoadSettings();
 	bool IsLoaded() { return m_Loaded; }
+	bool PlayHiddenDrops() const { return m_PlayHiddenDrops && m_PlayHiddenDrops->Evaluate(nullptr) != 0; }
 };
 
