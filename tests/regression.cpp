@@ -125,15 +125,15 @@ static void __fastcall soundPacket(uint8_t*) {
 }
 static void __fastcall silentPacket(uint8_t*) {}
 
-static void testDropSounds(Configuration& config) {
+static void testDropSounds() {
     char toggle[] = "/mutedrops";
     BYTE modified[6] = {0xE9};
     ItemFilter::InstallDropSoundHook(modified);
     assert(!ItemFilter::CallCommand(toggle) && lastStatus.find(L"unavailable") != std::wstring::npos);
     ItemFilter::InstallDropSoundHook(&mockDropSound);
     // Both paths start with Hide. The final result after Continue decides.
-    std::ofstream("item.filter") << "Hide\n Continue\nShow\n Quantity >= 10\n";
-    config.LoadSettings();
+    std::ofstream("item.filter") << "PlayHiddenDrops False\nHide\n Continue\nShow\n Quantity >= 10\n";
+    ItemFilter::LoadSettings();
     testingTomes = false;
     live = &item;
     uint8_t packet[8] = {0x9c, 0, 8, 0, 99};
@@ -208,8 +208,14 @@ static void testDropSounds(Configuration& config) {
     checkSound(false);
     loadSound("PlayHiddenDrops \"Ping Level\" = 3");
     checkSound(true);
-    loadSound("# no directive");
+    loadSound("PlayHiddenDrops False");
     checkSound(false);
+    loadSound("# no directive restores the original audio, even after explicit muting");
+    checkSound(true);
+    assert(!ItemFilter::CallCommand(toggle));
+    checkSound(false);
+    assert(!ItemFilter::CallCommand(reload));
+    checkSound(true);
     // A standalone setting immediately before the final Hide must neither
     // discard the preceding Show block nor add a rule of its own.
     std::ofstream("item.filter") << "Show\n Quantity >= 10\n\nPlayHiddenDrops True\nHide";
@@ -224,11 +230,11 @@ static void testDropSounds(Configuration& config) {
     ItemFilter::LoadSettings();
     checkSound(false);
     loadSound("PlayHiddenDrops \"Item Level\" > 0");
-    checkSound(false);
+    checkSound(true);
     loadSound("PlayHiddenDrops \"Ping Level\" >");
-    checkSound(false);
+    checkSound(true);
     loadSound("PlayHiddenDrops");
-    checkSound(false);
+    checkSound(true);
     loadSound("PlayHiddenDrop True"); // A typo before the first block must not hide everything.
     quantity = 10;
     checkSound(true);
@@ -695,7 +701,7 @@ int main(int argc, char** argv) {
     verify(another,1,2);
     std::wcout << L"Belt columns, potion groups and live changes passed" << std::endl;
     std::wcout << L"Stack capacity and inventory tests passed" << std::endl;
-    testDropSounds(config);
+    testDropSounds();
     std::wcout << L"Regression tests passed" << std::endl;
     if (argc > 1) {
         std::filesystem::copy_file(argv[1], "item.filter", std::filesystem::copy_options::overwrite_existing);

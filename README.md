@@ -1,6 +1,8 @@
-### d2lootfilter
+# d2lootfilter
 
-d2lootfilter is a plugin that can be used with [PlugY](http://plugy.free.fr/en/index.html) or other mod systems to filter loot on 1.10f, 1.13c, and 1.14d. The syntax for filtering loot was made to be similar to [Path of Exile](https://pathofexile.fandom.com/wiki/Item_filter).
+d2lootfilter is a loot filter for Diablo II: Lord of Destruction 1.10f, 1.13c and 1.14d. Load it with [PlugY](http://plugy.free.fr/en/index.html) or another compatible mod loader. Edit `item.filter` to choose which drops appear, how they look and when you receive a chat notification.
+
+This fork can update ground loot as your backpack, tomes and belt fill up. On **1.13c** you can also [mute hidden drops](#hidden-drop-sounds) or control their sounds with your ping level. **Hidden drops keep their normal sounds by default**, including when you use an existing filter.
 
 * [Sample Filter](doc/ENG/item.filter)
 * [Features](#Features)
@@ -17,6 +19,7 @@ d2lootfilter is a plugin that can be used with [PlugY](http://plugy.free.fr/en/i
 * [Actions](#Actions)
 * [Styles](#Styles)
 * [Settings](#Settings)
+    * [Hidden drop sounds](#hidden-drop-sounds)
 * [In Game Commands](#In-Game-Commands)
 * [Credits](#Credits)
 
@@ -24,22 +27,17 @@ d2lootfilter is a plugin that can be used with [PlugY](http://plugy.free.fr/en/i
 
 ### Features
 
-* Filter loot by various attributes (still a work in progress)
-* Notifications for loot
-* Minimap icons for loot
-* Custom name/descriptions/background colors for ground and inventory loot.
+* Show or hide items by type, rarity, sockets, stats and character level.
+* Show supplies when you have room for them and display the remaining capacity of stacks, tomes and belt columns.
+* Customize item names, descriptions, borders, background colors and minimap icons.
+* Set chat notifications by ping level. On 1.13c, choose separately whether hidden items make a drop sound.
+* Reload rules in game with `/reload`. The plugin reports parsing errors in game and writes them to `d2lootfilter-errors.log` when the game directory is writable.
 
-Still todo:
-
-* Error handling. Filter just silently ignores errors right now.
-* Disable sound for hidden drops
-* Tier system to change filter levels in game.
-
-Example with custom item name/border/background color/inventory background color and chat notification.
+The same rule can change an item's appearance on the ground and in your inventory and announce the drop in chat.
 
 ![image](https://user-images.githubusercontent.com/1458109/114068726-33ed1f00-986c-11eb-8cca-686efb629e8e.png)
 
-See what rules in your config caused the item to be shown. Set background colors for charms/items to quickly find charms that need to be replaced etc...
+Use `/debug` to see which rules matched an item. Inventory background colors can help you spot charms to replace.
 
 ![image](https://user-images.githubusercontent.com/1458109/114068812-4cf5d000-986c-11eb-9795-fd7e1d6a8683.png)
 
@@ -81,7 +79,7 @@ See [live inventory filters](#live-inventory-filters) for belt and tome examples
 
 ### Basic Syntax
 
-The basic syntax is a collection of `Show` and `Hide` condition blocks. If an item matches **all conditions** on the block, the item will respectively be hidden or shown. `Continue` may be added to the end of a condition block if you would like the item to continue trying to match other condition blocks, otherwise processing stops after the first block is matched. A sample filter can be found [here](doc/ENG/item.filter).
+The filter reads `Show` and `Hide` blocks from top to bottom. A block matches when **all its conditions** are true. `Show` keeps the item visible and `Hide` hides it. Processing stops at the first match unless the block uses `Continue`. In that case the last matching block decides visibility. See the [sample filter](doc/ENG/item.filter).
 
 ```
 # hides all inferior items
@@ -94,9 +92,7 @@ Show
     SetName {Name} {Red}{Rune Number}
 Continue
 
-# since continue was specified on the last condiition block
-# this one will also match. the name carries over from the
-# previous condiition block
+# Keep the rune number and announce Vex or higher.
 Show
     Rune >= Vex
     ChatNotify True
@@ -330,18 +326,18 @@ The first time you join a game with the plugin loaded it should create a `d2loot
 | PingLevel | Used to dynamically change how strict drop notification are while playing. Default: `6` |
 
 
-#### Hidden drop sounds in item.filter (1.13c)
+#### Hidden drop sounds
 
-With a DLL that supports `PlayHiddenDrops`, put **one** of these lines anywhere in the file, for example just before the final `Hide`. It applies globally, including to earlier rules. The first valid setting wins. Remove or comment out the line before reverting to an older DLL, since older parsers may skip a rule or hide items unexpectedly.
+**Diablo II 1.13c only.** The default is `PlayHiddenDrops True`. To silence hidden drops, change the line just above the final `Hide` in the [sample filter](doc/ENG/item.filter) to `PlayHiddenDrops False`. In a custom filter, place the setting once anywhere in `item.filter`. It applies to all rules.
 
 | Line in item.filter | Sound for hidden items |
 |-|-|
-| `PlayHiddenDrops False` | Silent. This is also the default when omitted. |
-| `PlayHiddenDrops True` | Always audible. |
+| `PlayHiddenDrops True` | Normal game sounds. Also applies when the setting is omitted. |
+| `PlayHiddenDrops False` | Silent. |
 | `PlayHiddenDrops "Ping Level" >= 4` | Audible at ping level 4 or higher. |
 | `PlayHiddenDrops "Ping Level" = 4` | Audible only at level 4. |
 
-Use `/reload` after editing the file. Changing the ping level with `/pl 4` or `/pinglevel 4` applies the sound setting immediately to subsequent drops. Visible items keep their normal sounds. The setting does not affect item visibility or chat notifications.
+Use `/reload` after editing the file. Changing the ping level with `/pl 4` or `/pinglevel 4` applies the sound setting immediately to subsequent drops. Visible items keep their normal sounds. The setting does not affect item visibility or chat notifications. See the [sound guide](doc/ENG/DropSounds.md) for examples and troubleshooting.
 
 ### In Game Commands
 
@@ -356,12 +352,6 @@ The filter has a few in-game commands for changing settings.
 | `/test <number>` | Tests a specific rule (by line number) against your currently hovered mouse item. |
 | `/filterlevel <number>` | Change the filter level. |
 | `/pinglevel <number>` | Change the ping/notification level. |
-
-#### Testing hidden drop sounds on 1.13c
-
-With debug mode off and `PlayHiddenDrops False`, compare a hidden drop and a visible drop. The client should play the falling and impact sounds only for the visible one. Type `/mutedrops` to restore normal audio, repeat the comparison, then type it again to enable muting. The counter is cumulative for the session. This command leaves the filter and INI files unchanged.
-
-The decision uses the final rule result when the item packet finishes. A later change in visibility (for example, a rule matching only `Mode 3` after the item lands) cannot cancel a sound already scheduled. Debug mode shows hidden items and lets their sounds through. If the client entry point differs from the expected 1.13c code, the command reports that muting is unavailable.
 
 ### Credits
 

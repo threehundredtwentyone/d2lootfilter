@@ -32,7 +32,7 @@ static bool ShouldHideDrop(const ActionResult& action) {
 // 1.13c schedules the falling sound and the item-specific impact inside
 // the packet handler, before RunRules. Keep the request local to that packet.
 static void* originalDropSound = nullptr;
-static bool muteHiddenDrops = true;
+static bool muteHiddenDrops = false;
 static uint32_t mutedDrops = 0;
 
 struct DropRequest {

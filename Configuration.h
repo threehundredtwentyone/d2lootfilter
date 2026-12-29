@@ -38,6 +38,7 @@ public:
 	void SaveSettings();
 	void LoadSettings();
 	bool IsLoaded() { return m_Loaded; }
-	bool PlayHiddenDrops() const { return m_PlayHiddenDrops && m_PlayHiddenDrops->Evaluate(nullptr) != 0; }
+	// Preserve the game's normal audio unless the filter explicitly opts out.
+	bool PlayHiddenDrops() const { return !m_PlayHiddenDrops || m_PlayHiddenDrops->Evaluate(nullptr) != 0; }
 };
 

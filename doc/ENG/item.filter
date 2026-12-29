@@ -1,5 +1,5 @@
 ######
-# PlayHiddenDrops "Ping Level" >= 4    # 1.13c with sound setting support only. Also accepts True or False.
+#
 # Filter Organization Notes:
 #   * Styles for different Tiers
 #   * Metadata
@@ -3066,4 +3066,5 @@ Show
 # END Misc
 ######
 
+PlayHiddenDrops True
 Hide
