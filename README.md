@@ -337,12 +337,18 @@ The filter has a few in-game commands for changing settings.
 | Command | Description |
 |-|-|
 | `/reload` | Reloads your filter. |
+| `/mutedrops` | Toggles muting hidden drops for this session and reports the number muted. Experimental, 1.13c only, enabled at launch. |
 | `/stackcheck` | Reports inventory updates and ground key, scroll or potion visibility. See [Live inventory filters](#live-inventory-filters). |
 | `/debug` | Toggles debugging. |
 | `/test <number>` | Tests a specific rule (by line number) against your currently hovered mouse item. |
 | `/filterlevel <number>` | Change the filter level. |
 | `/pinglevel <number>` | Change the ping/notification level. |
 
+#### Testing hidden drop sounds on 1.13c
+
+With debug mode off, compare a hidden drop and a visible drop. The client should play the falling and impact sounds only for the visible one. Type `/mutedrops` to restore normal audio, repeat the comparison, then type it again to enable muting. The counter is cumulative for the session. This command leaves the filter and INI files unchanged.
+
+The decision uses the final rule result when the item packet finishes. A later change in visibility (for example, a rule matching only `Mode 3` after the item lands) cannot cancel a sound already scheduled. Debug mode shows hidden items and lets their sounds through. If the client entry point differs from the expected 1.13c code, the command reports that muting is unavailable.
 
 ### Credits
 

@@ -25,6 +25,60 @@ static bool IsDrop(const Unit* item) {
 		item->eItemAnimMode == ItemAnimationMode::DROPPING;
 }
 
+static bool ShouldHideDrop(const ActionResult& action) {
+	return action.bHide && !ItemFilter::IsFilterDebug();
+}
+
+// 1.13c schedules the falling sound and the item-specific impact inside
+// the packet handler, before RunRules. Keep the request local to that packet.
+static void* originalDropSound = nullptr;
+static bool muteHiddenDrops = true;
+static uint32_t mutedDrops = 0;
+
+struct DropRequest {
+	static inline thread_local DropRequest* active = nullptr;
+	DropRequest* outer = active;
+	uint32_t id;
+	Unit* item = nullptr;
+
+	explicit DropRequest(uint32_t unitId) : id(unitId) {
+		active = originalDropSound && muteHiddenDrops ? this : nullptr;
+	}
+	~DropRequest() { active = outer; }
+};
+
+// D2Client passes the item in EAX, __fastcall uses ECX.
+static void __declspec(naked) __fastcall PlayDropSound(Unit*) {
+	__asm {
+		mov eax, ecx
+		jmp dword ptr [originalDropSound]
+	}
+}
+
+static void __fastcall OnDropSound(Unit* item) {
+	auto* request = DropRequest::active;
+	if (request && ItemFilter::IsItem(item) && item->dwUnitId == request->id && IsDrop(item)) {
+		request->item = item;
+		return;
+	}
+	PlayDropSound(item);
+}
+
+static void __declspec(naked) DropSoundStub() {
+	__asm {
+		mov ecx, eax
+		jmp OnDropSound
+	}
+}
+
+void ItemFilter::InstallDropSoundHook(void* entry) {
+	// Five complete instructions, no relative operands. Leave a modified
+	// entry (e.g. another plug-in's jump) alone.
+	constexpr BYTE prologue[] = { 0x51, 0x53, 0x56, 0x57, 0x8B, 0xF0 };
+	if (!entry || memcmp(entry, prologue, sizeof(prologue)) != 0) return;
+	Hooking::TrampolineHook(entry, &DropSoundStub, &originalDropSound, sizeof(prologue));
+}
+
 // In 1.13c the Alt list and cursor selection read ISINLOS independently.
 // NODRAW skips the client's normal line-of-sight update, so a drop that was
 // visible can keep its old label. Never force line of sight when showing it.
@@ -32,7 +86,7 @@ static bool ApplyDropVisibility(Unit* item, const ActionResult& action) {
 	if (!IsDrop(item)) return false;
 	constexpr auto noDraw = static_cast<uint32_t>(UnitFlagEx::NODRAW);
 	constexpr auto inSight = static_cast<uint32_t>(UnitFlagEx::ISINLOS);
-	if (action.bHide && !ItemFilter::IsFilterDebug()) {
+	if (ShouldHideDrop(action)) {
 		item->dwFlagEx = (item->dwFlagEx | noDraw) & ~inSight;
 		return true;
 	}
@@ -99,6 +153,8 @@ ItemFilter::ItemFilter() {
 		//Load Datatables Hook
 		Hooking::TrampolineHook(D2CLIENT_DrawGameUI, &DrawGameUI, reinterpret_cast<void**>(&D2CLIENT_DrawGameUI), 6);
 	} else if (GetGameVersion() == D2Version::V113c) {
+		InstallDropSoundHook(reinterpret_cast<void*>(DLLBASE_D2CLIENT + 0x827C0));
+
 		//Item Action Own/World Packet Hooks
 		Hooking::TrampolineHook(D2CLIENT_ItemActionWorld, &ItemActionWorld, reinterpret_cast<void**>(&D2CLIENT_ItemActionWorld), 6);
 		Hooking::TrampolineHook(D2CLIENT_ItemActionOwned, &ItemActionOwned, reinterpret_cast<void**>(&D2CLIENT_ItemActionOwned), 6);
@@ -272,7 +328,12 @@ void ItemFilter::HandlePacket(uint8_t* pBitStream, D2GSServerToClientPacketHandl
 	uint32_t unitId = *(uint32_t*)&pBitStream[4];
 	const auto action = static_cast<ItemAction>(pBitStream[1]);
 
-	pHandler(pBitStream);
+	Unit* soundItem;
+	{
+		DropRequest request(unitId);
+		pHandler(pBitStream);
+		soundItem = request.item;
+	}
 	// Several pickup packets can arrive together. Sample once on the next
 	// frame, even when the merged unit has already been removed.
 	if (action != ItemAction::NEW_GROUND && action != ItemAction::OLD_GROUND)
@@ -286,6 +347,11 @@ void ItemFilter::HandlePacket(uint8_t* pBitStream, D2GSServerToClientPacketHandl
 	//TODO: exclude NPC items?
 
 	RunRules(pItem);
+	// Never replay a stale pointer or generate a sound for a silent packet.
+	if (soundItem == pItem) {
+		if (IsDrop(pItem) && ShouldHideDrop(ITEM_ACTIONS.at(unitId))) ++mutedDrops;
+		else PlayDropSound(pItem);
+	}
 	DoChatAlert(pItem);
 }
 
@@ -582,6 +648,16 @@ BOOL __fastcall ItemFilter::IsUnitNoDraw(Unit* pUnit) {
 }
 
 BOOL __stdcall ItemFilter::CallCommand(char* sCmd) {
+	if (!strcmp(sCmd, "/mutedrops")) {
+		if (!originalDropSound) {
+			INFO_LOG(L"Hidden drop mute unavailable");
+			return FALSE;
+		}
+		muteHiddenDrops = !muteHiddenDrops;
+		INFO_LOG(std::format(L"Hidden drop mute {} | {} muted | debug {}",
+			muteHiddenDrops ? L"on" : L"off", mutedDrops, IsFilterDebug()));
+		return FALSE;
+	}
 	if (!strcmp(sCmd, "/stackcheck")) {
 		INFO_LOG(std::format(L"Stack v7 | checks {} | changes {} | debug {}", stackChecks, stackChanges, IsFilterDebug()));
 		unsigned shown = 0;

@@ -97,6 +97,87 @@ static void testShutdown() {
     std::cout << "Shutdown checks passed" << std::endl;
 }
 
+// Exercise the real 1.13c register adapters and trampoline with a stand-in
+// that records the item instead of touching the game's audio system.
+static unsigned played;
+static Unit* lastPlayed;
+static void __declspec(naked) mockDropSound() {
+    __asm {
+        push ecx
+        push ebx
+        push esi
+        push edi
+        mov esi, eax
+        mov lastPlayed, esi
+        inc played
+        pop edi
+        pop esi
+        pop ebx
+        pop ecx
+        ret
+    }
+}
+static void __fastcall soundPacket(uint8_t*) {
+    __asm {
+        lea eax, item
+        call mockDropSound
+    }
+}
+static void __fastcall silentPacket(uint8_t*) {}
+
+static void testDropSounds(Configuration& config) {
+    char toggle[] = "/mutedrops";
+    BYTE modified[6] = {0xE9};
+    ItemFilter::InstallDropSoundHook(modified);
+    assert(!ItemFilter::CallCommand(toggle) && lastStatus.find(L"unavailable") != std::wstring::npos);
+    ItemFilter::InstallDropSoundHook(&mockDropSound);
+    // Both paths start with Hide. The final result after Continue decides.
+    std::ofstream("item.filter") << "Hide\n Continue\nShow\n Quantity >= 10\n";
+    config.LoadSettings();
+    testingTomes = false;
+    live = &item;
+    uint8_t packet[8] = {0x9c, 0, 8, 0, 99};
+    item.eItemAnimMode = ItemAnimationMode::DROPPING;
+    quantity = 1;
+    ItemFilter::HandlePacket(packet, soundPacket);
+    assert(ITEM_ACTIONS.at(99).bHide && played == 0);
+    quantity = 10;
+    ItemFilter::HandlePacket(packet, soundPacket);
+    assert(!ITEM_ACTIONS.at(99).bHide && played == 1 && lastPlayed == &item);
+    ItemFilter::HandlePacket(packet, silentPacket);
+    assert(played == 1);
+    quantity = 1;
+    packet[1] = static_cast<uint8_t>(ItemAction::DROP);
+    item.eItemAnimMode = ItemAnimationMode::GROUND;
+    ItemFilter::HandlePacket(packet, soundPacket);
+    assert(ITEM_ACTIONS.at(99).bHide && played == 1);
+    ItemFilter::ToggleDebug();
+    ItemFilter::HandlePacket(packet, soundPacket);
+    ItemFilter::ToggleDebug();
+    assert(played == 2);
+    assert(!ItemFilter::CallCommand(toggle) && lastStatus.find(L"off | 2 muted") != std::wstring::npos);
+    ItemFilter::HandlePacket(packet, soundPacket);
+    assert(played == 3 && !ItemFilter::CallCommand(toggle));
+    item.eItemAnimMode = ItemAnimationMode::INVENTORY;
+    ItemFilter::HandlePacket(packet, soundPacket);
+    assert(played == 4);
+    item.eItemAnimMode = ItemAnimationMode::GROUND;
+    packet[4] = 77; // An unrelated sound must pass through immediately.
+    ItemFilter::HandlePacket(packet, soundPacket);
+    assert(played == 5);
+    packet[4] = 99;
+    live = nullptr;
+    ItemFilter::HandlePacket(packet, soundPacket);
+    assert(played == 5); // Unit vanished. Do not replay a dangling pointer.
+    live = &item;
+    soundPacket(nullptr);
+    assert(played == 6);
+    Hooking::RestoreAll();
+    ItemFilter::HandlePacket(packet, soundPacket);
+    assert(played == 7);
+    std::wcout << L"Drop audio, toggle, debug and hook restoration passed" << std::endl;
+}
+
 int main(int argc, char** argv) {
     testShutdown();
     assert(GetDllOffset(0, 0x1000) == 0);
@@ -551,6 +632,7 @@ int main(int argc, char** argv) {
     verify(another,1,2);
     std::wcout << L"Belt columns, potion groups and live changes passed" << std::endl;
     std::wcout << L"Stack capacity and inventory tests passed" << std::endl;
+    testDropSounds(config);
     std::wcout << L"Regression tests passed" << std::endl;
     if (argc > 1) {
         std::filesystem::copy_file(argv[1], "item.filter", std::filesystem::copy_options::overwrite_existing);

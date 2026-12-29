@@ -3,7 +3,7 @@
 #include "Hooking.h"
 
 namespace {
-    // All supported game versions install 15 patches of 5-9 bytes each.
+    // Up to 16 patches of 5-9 bytes each.
     // Plain storage keeps teardown independent of C++ static destruction.
     struct Patch {
         void* address;
