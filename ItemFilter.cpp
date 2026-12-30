@@ -22,6 +22,8 @@ static InventoryTotals previousBag;
 static uint32_t stackChecks = 0;
 static uint32_t stackChanges = 0;
 static bool usesBackpack = false;
+static bool usesCraftLevel = false;
+static void RefreshCraftRules();
 static bool backpackDirty = false;
 static WPARAM heldRevealKey = 0;
 
@@ -934,6 +936,7 @@ void ItemFilter::RunRules(Unit* pItem, const StackTotals* inventory) {
 		}
 	}
 	if (result.inventoryStacks) usesBackpack = true;
+	if (result.craftLevel) usesCraftLevel = true;
 	ApplyDropVisibility(pItem, result);
 }
 
@@ -986,6 +989,7 @@ void __stdcall ItemFilter::DrawGameUI() {
 			if (!D2CLIENT_LabelKeys.character) ReloadFilter();
 			else if (LoadSettings()) RefreshLiveItems();
 		}
+		if (usesCraftLevel) RefreshCraftRules();
 		if (labelMode != LabelMode::Off) SyncGroundLabels();
 		if (D2CLIENT_ShowItems && IsLoaded() && !selection.name.empty()) {
 			const auto* player = D2CLIENT_GetPlayerUnit();
@@ -1079,7 +1083,10 @@ static bool HasCurrentDisplayActions(Unit* pItem) {
 			return true;
 		}
 	}
-	if ((cached.evaluatedMode && *cached.evaluatedMode != pItem->eItemAnimMode) ||
+	if ((cached.location && *cached.location != ReadLocation(pItem)) ||
+		(cached.larzuk && *cached.larzuk != ReadLarzukSockets(pItem)) ||
+		(cached.craftLevel && *cached.craftLevel != ReadCraftLevel(pItem, ReadCharacterLevel())) ||
+		(cached.evaluatedMode && *cached.evaluatedMode != pItem->eItemAnimMode) ||
 		(cached.usesQuantity &&
 		 cached.nEvaluatedQuantity != D2COMMON_STATLIST_GetUnitStatUnsigned(pItem, Stat::QUANTITY, 0)) ||
 		(cached.maxQuantity && *cached.maxQuantity != ReadMaxQuantity(pItem))) {
@@ -1106,12 +1113,26 @@ static void VisitLiveItems(Visitor visit) {
 	}
 }
 
+// A hidden drop has no rendering callback. Revisit only dependent rules
+// when a level-up can change a crafting threshold.
+static void RefreshCraftRules() {
+	static int32_t previousLevel = -1;
+	const auto level = ReadCharacterLevel();
+	if (level == previousLevel) return;
+	previousLevel = level;
+	VisitLiveItems([&](Unit* item) {
+		const auto it = ITEM_ACTIONS.find(item->dwUnitId);
+		if (it == ITEM_ACTIONS.end() || !it->second.craftLevel || !trackedItems.contains(item)) return;
+		if (*it->second.craftLevel != ReadCraftLevel(item, level)) ItemFilter::RunRules(item);
+	});
+}
+
 void ItemFilter::RefreshLiveItems() {
 	ITEM_ACTIONS.clear();
 	trackedItems.clear();
 	previousBag.clear();
 	AUTOMAP_ITEMS = {};
-	usesBackpack = backpackDirty = false;
+	usesCraftLevel = usesBackpack = backpackDirty = false;
 	// Re-evaluate existing drops silently. Only fresh drops trigger alerts.
 	VisitLiveItems([](Unit* item) {
 		if (!trackedItems.contains(item)) RunRules(item);

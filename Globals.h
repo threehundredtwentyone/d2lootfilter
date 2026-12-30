@@ -8,6 +8,8 @@
 #include "Utils.h"
 
 //Globals
+extern const utility::string_umap<std::wstring, int32_t> Locations;
+extern const std::unordered_map<int32_t, std::wstring> LocationsLookup;
 extern const utility::string_umap<std::wstring, int32_t> ItemTypes;
 extern const std::unordered_map<int32_t, std::wstring> ItemTypesLookup;
 

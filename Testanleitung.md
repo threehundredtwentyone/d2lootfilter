@@ -5,7 +5,7 @@ Der lokale Branch `test/filter-workflow` enthält eine Win32-Testversion. Die au
 ## Einrichtung in der Testkopie
 
 1. Spiel beenden, die bisherige `d2lootfilter.dll` der Testkopie sichern und dort gegen die Test-DLL austauschen. Die PDB gehört zur Fehlersuche und kann separat aufbewahrt werden.
-2. Die bestehende `item.filter` und `d2lootfilter.ini` behalten. Den Ordner `profiles` neben die von `Path` bezeichnete Filterdatei legen. Bei einem anderen Dateinamen die letzte Zeile in `farming.filter` entsprechend anpassen.
+2. Die bestehende `item.filter` und `d2lootfilter.ini` behalten. Den Ordner `profiles` neben die von `Path` bezeichnete Filterdatei legen. Bei einem anderen Dateinamen die letzte Zeile in `farming.filter` und `properties.filter` entsprechend anpassen.
 3. Zum Zurückwechseln das Spiel beenden und die gesicherte DLL wiederherstellen. Der Standardfilter enthält keine neuen Anweisungen.
 
 ## Bedienung und kurzer Spieltest
@@ -98,6 +98,25 @@ Beide Level erlauben ganze Zahlen ab 0. Die bestehenden Bodenfunde werden sofort
 - **/debug** nennt die Regelnummern nach dem Einfügen aller Dateien. **/test 123** zeigt für eine vorhandene Regel am Gegenstand unter dem Mauszeiger auch die ursprüngliche Datei und Zeile.
 
 **Spieltest für Profile** — Mit Charakter A `/profile farming` eingeben, mit B `/profile default`. Nach einem Charakterwechsel und einem vollständigen Neustart mit `/profile` jeweils die Auswahl prüfen. Die Anzeigestufen beider Charaktere sollen unverändert bleiben.
+
+### Location, LarzukSockets und CraftLevel testen
+
+Mit `/profile properties` das mitgelieferte Beispiel aktivieren. Es bindet am Ende die bisherige `item.filter` ein. Spätere Regeln können die Beispieltexte überschreiben. Mit `/profile default` oder dem vorherigen Profilnamen zurückwechseln. Die Profilwahl wird für den aktuellen Charakter gespeichert.
+
+1. **Location** — Einen Gegenstand zwischen Rucksack, Würfel und Truhe verschieben. Im Tooltip soll `Inventory`, `Cube` bzw. `Stash` stehen. Beim Händler die angebotene Ware (`Vendor`) mit einem eigenen Gegenstand vergleichen. Weitere Werte sind `Ground` (einschließlich fallender Gegenstände), `Equipped`, `Belt`, `Cursor`, `Socket` und `Unknown`.
+2. **LarzukSockets** — Ein ungesockeltes normales Kristallschwert prüfen. Bis Itemlevel 25 sind es 3 Sockel, von 26 bis 40 sind es 4 und ab 41 sind es 6. Bei magischen Gegenständen mit zufälligem Ergebnis zeigt der Platzhalter `1-2` an. Die Bedingung verwendet dann die garantierte Mindestzahl 1. Bereits gesockelte oder ungeeignete Gegenstände liefern 0 und erhalten im Testprofil keinen Zusatz. Die Quest muss für den Test nicht eingelöst werden.
+3. **CraftLevel** — Ein magisches Amulett mit Itemlevel 89 sollte bei Charakterlevel 93 im Tooltip den Wert 90 anzeigen. Beide Level werden einzeln halbiert und abgerundet. Mit Charakterlevel 94 wird daraus 91. Der Wert beschreibt das erwartete Itemlevel beim Craften. Die Rezeptauswahl erfolgt über weitere Bedingungen.
+
+Alle drei Platzhalter funktionieren in `SetName` und `SetDescription`. Diese einzelne Beispielregel markiert ungesockelte Kristallschwerter mit vier vorhergesagten Sockeln.
+
+```text
+Show
+    Location Ground
+    Code crs
+    Rarity Normal, Superior
+    LarzukSockets 4
+    SetName {Name} [Larzuk: {LarzukSockets}]
+```
 
 ## Eigene Filter aufteilen
 

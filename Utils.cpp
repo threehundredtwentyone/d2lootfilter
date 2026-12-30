@@ -173,6 +173,107 @@ ItemsTxt* GetItemsTxt(Unit* pUnit) {
     return &D2COMMON_ItemDataTbl->pItemsTxt[pUnit->dwLineId];
 }
 
+ItemLocation ReadLocation(const Unit* item) {
+    if (!item) return ItemLocation::Unknown;
+    switch (item->eItemAnimMode) {
+    case ItemAnimationMode::GROUND:
+    case ItemAnimationMode::DROPPING: return ItemLocation::Ground;
+    case ItemAnimationMode::BODY: return ItemLocation::Equipped;
+    case ItemAnimationMode::BELT: return ItemLocation::Belt;
+    case ItemAnimationMode::CURSOR: return ItemLocation::Cursor;
+    case ItemAnimationMode::SOCKET: return ItemLocation::Socket;
+    case ItemAnimationMode::INVENTORY: {
+        const auto* data = item->pItemData;
+        if (!data) return ItemLocation::Unknown;
+        if ((item->dwFlagEx & static_cast<uint32_t>(UnitFlagEx::ISVENDORITEM)) ||
+            (data->dwItemFlags & ItemFlags::INSTORE)) return ItemLocation::Vendor;
+        switch (data->nInvPage) {
+        case InventoryPage::INVENTORY: return ItemLocation::Inventory;
+        case InventoryPage::STASH: return ItemLocation::Stash;
+        case InventoryPage::CUBE: return ItemLocation::Cube;
+        default: return ItemLocation::Unknown;
+        }
+    }
+    default: return ItemLocation::Unknown;
+    }
+}
+
+static_assert(sizeof(ItemTypesTxt) == 0xE4 && offsetof(ItemTypesTxt, nMaxSock1) == 0x1A);
+static_assert(offsetof(ItemsTxt, nGemSockets) == 0x138);
+
+LarzukResult ReadLarzukSockets(const Unit* item) {
+    const auto* data = item ? item->pItemData : nullptr;
+    const auto* rows = D2COMMON_ItemDataTbl;
+    const auto* tables = D2COMMON_gpDataTables ? *D2COMMON_gpDataTables : nullptr;
+    if (!data || !data->dwItemLevel || (data->dwItemFlags & (ItemFlags::SOCKETED | ItemFlags::RUNEWORD)) ||
+        !rows || !rows->pItemsTxt || rows->nItemsTxtRecordCount <= 0 ||
+        item->dwLineId >= static_cast<uint32_t>(rows->nItemsTxtRecordCount) ||
+        !tables || !tables->pItemTypesTxt) return {};
+
+    const auto& base = rows->pItemsTxt[item->dwLineId];
+    const auto type = static_cast<int>(base.wType[0]);
+    if (!base.nGemSockets || !base.nHasInv || base.nQuest || type >= tables->nItemTypesTxtRecordCount ||
+        D2COMMON_STATLIST_GetUnitStatUnsigned(item, Stat::ITEM_NUMSOCKETS, 0)) return {};
+    const auto& caps = tables->pItemTypesTxt[type];
+    const int limit = data->dwItemLevel <= 25 ? caps.nMaxSock1 :
+        data->dwItemLevel <= 40 ? caps.nMaxSock25 : caps.nMaxSock40;
+    const int sockets = (std::min)({limit, int(base.nGemSockets), base.nInvWidth * base.nInvHeight, 6});
+    if (sockets <= 0) return {};
+    switch (data->dwRarity) {
+    case ItemRarity::INFERIOR:
+    case ItemRarity::NORMAL:
+    case ItemRarity::SUPERIOR: return { sockets };
+    case ItemRarity::MAGIC: return { 1, sockets >= 2 };
+    case ItemRarity::RARE:
+    case ItemRarity::SET:
+    case ItemRarity::UNIQUE:
+    case ItemRarity::CRAFT: return { 1 };
+    default: return {};
+    }
+}
+
+int32_t ReadCharacterLevel() {
+    const auto* player = D2CLIENT_GetPlayerUnit ? D2CLIENT_GetPlayerUnit() : nullptr;
+    return player ? D2COMMON_STATLIST_GetUnitStatUnsigned(player, Stat::LEVEL, 0) : 0;
+}
+
+int32_t ReadCraftLevel(const Unit* item, int32_t characterLevel) {
+    if (!item || !item->pItemData || !item->pItemData->dwItemLevel || characterLevel <= 0) return 0;
+    // The game truncates each half separately.
+    return characterLevel / 2 + item->pItemData->dwItemLevel / 2;
+}
+
+// Remember failed conditions too, so subsequent moves and level-ups can
+// activate rules which did not match when the item first appeared.
+int32_t GetLocation(Unit* item) {
+    const auto result = ReadLocation(item);
+    if (item) {
+        if (auto it = ITEM_ACTIONS.find(item->dwUnitId); it != ITEM_ACTIONS.end())
+            it->second.location = result;
+    }
+    return static_cast<int32_t>(result);
+}
+
+LarzukResult GetLarzukResult(Unit* item) {
+    const auto result = ReadLarzukSockets(item);
+    if (item) {
+        if (auto it = ITEM_ACTIONS.find(item->dwUnitId); it != ITEM_ACTIONS.end())
+            it->second.larzuk = result;
+    }
+    return result;
+}
+
+int32_t GetLarzukSockets(Unit* item) { return GetLarzukResult(item).guaranteed; }
+
+int32_t GetCraftLevel(Unit* item) {
+    const auto result = ReadCraftLevel(item, ReadCharacterLevel());
+    if (item) {
+        if (auto it = ITEM_ACTIONS.find(item->dwUnitId); it != ITEM_ACTIONS.end())
+            it->second.craftLevel = result;
+    }
+    return result;
+}
+
 static_assert(offsetof(ItemsTxt, nStackable) == 0x132);
 static_assert(offsetof(ItemData, pNextItem) == 0x64);
 

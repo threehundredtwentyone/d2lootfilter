@@ -145,7 +145,10 @@ The operators are as followed. If no operator is specified `=` is implied.
 | InventoryQuantity `<Operator> <Number>` | Count in matching backpack stacks, [belt columns](#belt-potions) for potions or [tomes](#scrolls-and-tomes) for scrolls. |
 | InventoryMaxQuantity `<Operator> <Number>` | Capacity of the same stacks, belt columns or tomes. Empty belt columns and unused backpack slots are excluded. |
 | Mode `<Operator> <Number>` | Current state of the item being evaluated. See [Item modes](#item-modes). |
-| Sockets `<Operator> <Number>` | Number of sockets |
+| Location `<Name>` | Current item location, e.g. `Location Ground, Inventory`. |
+| Sockets `<Operator> <Number>` | Number of existing sockets |
+| LarzukSockets `<Operator> <Number>` | Guaranteed sockets from the quest. Zero if ineligible or unknown. |
+| CraftLevel `<Operator> <Number>` | Predicted crafted item level using the current character. |
 | Width `<Operator> <Number>` | Width of item in inventory |
 | Height `<Operator> <Number>` | Height of item in inventory |
 | Stats `<Expression>` | Expression that evaluates to true or false to filter an item based on stats. More details can be found in [Stats](#Stats) |
@@ -167,6 +170,61 @@ The mode describes the item being filtered, independently of the backpack conten
 | 6 | Inserted in a socket |
 
 `Mode 3` means `Mode = 3`. Use `Mode 3, 5` to include both falling and landed drops.
+
+### Location, Larzuk sockets and craft level
+
+Use `{Location}`, `{LarzukSockets}` and `{CraftLevel}` in either `SetName` or
+`SetDescription`. To try all three, copy [properties.filter](doc/ENG/profiles/properties.filter)
+into the `profiles` directory beside `item.filter` and enter `/profile properties`.
+The example continues into the base filter. If your file has a different
+name, adjust the final Include. Switch back with `/profile default` or your
+previous profile name.
+
+**Location** tracks the item itself, regardless of which panel is open.
+`Ground` includes drops in flight and on the ground. Use `Mode` to distinguish
+these. `Inventory`, `Cube` and `Stash` distinguish storage pages.
+`Vendor` matches items flagged as shop stock, including while your own
+inventory is visible. Other values are `Equipped`, `Belt`, `Cursor`, `Socket`
+and `Unknown`. The latter covers unrecognized storage pages.
+
+```text
+Show
+    Location Vendor
+    SetName {Gold}[Shop] {Name}
+    SetDescription {Description}{Newline}Location: {Location}
+    Continue
+```
+
+**LarzukSockets** reads the base item and item type limits for item levels
+1–25, 26–40 and 41+. Already socketed items, runewords and unsocketable
+items return 0. Inferior, normal and superior items receive the maximum.
+Eligible rare, crafted, set and unique items receive one. For a magic item
+that can receive either one or two, the condition uses the guaranteed
+minimum of 1 and the token displays `1-2`. This predicts the quest outcome
+independently of quest availability.
+
+```text
+Show
+    Location Ground
+    Code crs
+    Rarity Normal, Superior
+    LarzukSockets 4
+    SetName {Name} [Larzuk: {LarzukSockets}]
+```
+
+**CraftLevel** adds `floor(character level / 2)` and `floor(item level / 2)`.
+The result is the projected item level, independent of recipe eligibility
+and affix rolls. Use `Code` and `Rarity` to select valid inputs. Missing player
+or level data yields 0. Level changes update matching items, including
+previously hidden drops.
+
+```text
+Show
+    Code amu
+    Rarity Magic
+    CraftLevel >= 90
+    SetDescription {Description}{Newline}Craft level: {CraftLevel}
+```
 
 ### Live inventory filters
 

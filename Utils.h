@@ -44,6 +44,23 @@ std::vector<std::wstring> split(std::wstring_view stringToSplit, std::wstring_vi
 
 //Utility D2 Methods
 ItemsTxt* GetItemsTxt(Unit* pUnit);
+enum class ItemLocation : int32_t {
+    Unknown, Ground, Inventory, Stash, Cube, Vendor, Equipped, Belt, Cursor, Socket
+};
+struct LarzukResult {
+    int32_t guaranteed = 0;
+    bool random = false;
+    bool operator==(const LarzukResult&) const = default;
+};
+ItemLocation ReadLocation(const Unit* item);
+LarzukResult ReadLarzukSockets(const Unit* item);
+int32_t ReadCharacterLevel();
+int32_t ReadCraftLevel(const Unit* item, int32_t characterLevel);
+int32_t GetLocation(Unit* item);
+LarzukResult GetLarzukResult(Unit* item);
+int32_t GetLarzukSockets(Unit* item);
+int32_t GetCraftLevel(Unit* item);
+
 struct StackTotals {
     int32_t quantity = 0;
     int32_t capacity = 0;

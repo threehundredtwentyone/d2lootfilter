@@ -19,6 +19,7 @@ static Unit* __fastcall lookup(uint32_t id, UnitType type) {
     return type == UnitType::ITEM && id == item.dwUnitId ? live : nullptr;
 }
 static uint32_t quantity = 17;
+static uint32_t characterLevel = 0, socketCount = 0;
 static BOOL __stdcall noType(Unit*, ItemType) { return FALSE; }
 static Unit* __stdcall noPlayer() { return nullptr; }
 static Unit player{}, stacks[7]{};
@@ -44,6 +45,8 @@ static void __fastcall mergeKey(uint8_t*) { carried = 12; }
 static uint64_t statReads = 0;
 static uint32_t __stdcall statValue(const Unit* u, Stat stat, uint16_t) {
     ++statReads;
+    if (stat == Stat::LEVEL && u == &player) return characterLevel;
+    if (stat == Stat::ITEM_NUMSOCKETS && u == &item) return socketCount;
     if (testingTomes) {
         for (int i = 0; i < 7; ++i)
             if (u == &stacks[i]) return stat == Stat::QUANTITY ? pages[i] : 0;
@@ -780,6 +783,9 @@ static void testExampleFilter(ItemDataTbl& items, const char* extra) {
     assert(filter.LoadSettings("farming"));
     assert(GlobalRules.size() == 362 && GlobalStyles.size() == 11);
     std::wcout << L"Farming profile passed (362 rules, 11 styles)" << std::endl;
+    assert(filter.LoadSettings("properties"));
+    assert(GlobalRules.size() == 364 && GlobalStyles.size() == 11);
+    std::wcout << L"Item properties profile passed (364 rules, 11 styles)" << std::endl;
     if (extra) {
         std::ofstream("d2lootfilter.ini") << "[Setting]\nPath=" << extra << "\n";
         assert(filter.LoadSettings("default"));
@@ -1240,6 +1246,130 @@ static void testCleanup() {
     std::wcout << L"Local save cleanup preview, confirmation, stale state, session and rollback passed" << std::endl;
 }
 
+static void testProperties() {
+    D2CLIENT_LabelKeys = {};
+    D2CLIENT_GetPlayerUnit = getPlayer;
+    D2LANG_GetStringFromTblIndex = keyName;
+    auto& data = *item.pItemData;
+    data.dwItemLevel = 40;
+    data.dwRarity = ItemRarity::NORMAL;
+    auto* tables = *D2COMMON_gpDataTables;
+    static ItemTypesTxt types[64]{};
+    tables->pItemTypesTxt = types;
+    tables->nItemTypesTxtRecordCount = 64;
+    auto& sword = types[static_cast<int>(ItemType::SWORD)];
+    sword.nMaxSock1 = 3;
+    sword.nMaxSock25 = 4;
+    sword.nMaxSock40 = 6;
+    static ItemsTxt row{};
+    memcpy(row.szCode, "crs ", 4);
+    row.wType[0] = ItemType::SWORD;
+    row.nInvHeight = 3;
+    row.nInvWidth = 2;
+    row.nHasInv = 1;
+    row.nGemSockets = 6;
+    D2COMMON_ItemDataTbl->nItemsTxtRecordCount = 1;
+    D2COMMON_ItemDataTbl->pItemsTxt = &row;
+    Unit* hover = &item;
+    D2CLIENT_GetHoverItem = &hover;
+    auto label = [] {
+        wchar_t name[125] = L"Base";
+        ItemFilter::HandleItemName(&item, name, 125);
+        return std::wstring(name);
+    };
+    auto tooltip = [] {
+        wchar_t text[2048] = L"Info";
+        ItemFilter::GetItemDesc(text);
+        return std::wstring(text);
+    };
+    auto load = [](const char* rules) {
+        std::ofstream("item.filter") << rules;
+        assert(ItemFilter::ReloadFilter());
+    };
+    characterLevel = 93;
+    load("Show\n Location Ground, Inventory\n LarzukSockets 4\n CraftLevel >= 66\n"
+         " SetName {Name} {Location} {LarzukSockets} {CraftLevel}\n"
+         " SetDescription {Description}{Newline}{Location} {CraftLevel} {LarzukSockets}\n"
+         "Show\n Location Vendor\n SetName Shop {Location}\n"
+         "Show\n SetName {Location} {LarzukSockets}\n");
+    assert(label() == L"Base Ground 4 66" && tooltip() == L"Info\nGround 66 4");
+    item.eItemAnimMode = ItemAnimationMode::DROPPING;
+    assert(label() == L"Base Ground 4 66");
+    item.eItemAnimMode = ItemAnimationMode::INVENTORY;
+    assert(tooltip() == L"Info\nInventory 66 4");
+    data.nInvPage = InventoryPage::CUBE;
+    assert(label() == L"Cube 4" && tooltip() == L"Info");
+    data.nInvPage = InventoryPage::STASH;
+    assert(label() == L"Stash 4");
+    data.nInvPage = InventoryPage::UNK;
+    assert(label() == L"Unknown 4");
+    data.nInvPage = InventoryPage::INVENTORY;
+    data.dwItemFlags = ItemFlags::INSTORE;
+    assert(label() == L"Shop Vendor");
+    data.dwItemFlags = 0;
+    item.dwFlagEx |= static_cast<uint32_t>(UnitFlagEx::ISVENDORITEM);
+    assert(label() == L"Shop Vendor");
+    item.dwFlagEx = 0;
+    assert(label() == L"Base Inventory 4 66");
+    item.eItemAnimMode = ItemAnimationMode::BODY;
+    assert(label() == L"Equipped 4");
+    item.eItemAnimMode = ItemAnimationMode::BELT;
+    assert(label() == L"Belt 4");
+    item.eItemAnimMode = ItemAnimationMode::CURSOR;
+    assert(label() == L"Cursor 4");
+    item.eItemAnimMode = ItemAnimationMode::SOCKET;
+    assert(label() == L"Socket 4");
+    item.eItemAnimMode = ItemAnimationMode::GROUND;
+    load("Show\n LarzukSockets >= 1\n SetName {LarzukSockets}\nShow\n SetName NA {LarzukSockets}\n");
+    for (auto quality : { ItemRarity::NORMAL, ItemRarity::INFERIOR, ItemRarity::SUPERIOR }) {
+        data.dwRarity = quality;
+        data.dwItemLevel = 25; assert(label() == L"3");
+        data.dwItemLevel = 26; assert(label() == L"4");
+        data.dwItemLevel = 40; assert(label() == L"4");
+        data.dwItemLevel = 41; assert(label() == L"6");
+    }
+    row.nGemSockets = 4; assert(label() == L"4");
+    data.dwRarity = ItemRarity::MAGIC;
+    assert(label() == L"1-2" && GetLarzukSockets(&item) == 1);
+    row.nGemSockets = 1; assert(label() == L"1");
+    row.nGemSockets = 6;
+    for (auto quality : { ItemRarity::SET, ItemRarity::UNIQUE, ItemRarity::RARE, ItemRarity::CRAFT }) {
+        data.dwRarity = quality;
+        assert(label() == L"1");
+    }
+    data.dwItemFlags = ItemFlags::SOCKETED; assert(label() == L"NA 0");
+    data.dwItemFlags = 0;
+    socketCount = 1; assert(label() == L"NA 0");
+    socketCount = 0;
+    row.nGemSockets = 0; assert(label() == L"NA 0");
+    row.nGemSockets = 6;
+    tables->nItemTypesTxtRecordCount = 1; assert(label() == L"NA 0");
+    tables->nItemTypesTxtRecordCount = 64;
+    assert(label() == L"1");
+
+    data.dwRarity = ItemRarity::MAGIC;
+    data.dwItemLevel = 89;
+    characterLevel = 91;
+    load("Show\n Location Ground\n Rarity Magic\n CraftLevel >= 90\n SetName Craft {CraftLevel}\nHide\n");
+    const auto hidden = static_cast<uint32_t>(UnitFlagEx::NODRAW);
+    ItemFilter::DrawGameUI();
+    assert((item.dwFlagEx & hidden) && GetCraftLevel(&item) == 89);
+    characterLevel = 92;
+    ItemFilter::DrawGameUI(); // no packet or draw callback for the hidden item
+    assert(!(item.dwFlagEx & hidden) && label() == L"Craft 90");
+    characterLevel = 93;
+    assert(label() == L"Craft 90"); // both odd, truncate before adding
+    characterLevel = 94; assert(label() == L"Craft 91");
+    D2CLIENT_GetPlayerUnit = noPlayer;
+    assert(label() == L"Base" && GetCraftLevel(&item) == 0);
+    D2CLIENT_GetPlayerUnit = getPlayer;
+    assert(label() == L"Craft 91");
+    std::ofstream("item.filter") << "Hide\n Location Inventroy\n";
+    assert(!ItemFilter::ReloadFilter() && lastError.find(L"Inventroy") != lastError.npos);
+    assert(label() == L"Craft 91");
+    std::wcout << L"Item properties, live locations, Larzuk caps and crafting level changes passed" << std::endl;
+}
+
 // run.cmd launches a fresh process for every step in an isolated directory.
 static void testLabelRestart(std::string_view step) {
     constexpr auto state = "d2lootfilter.state";
@@ -1264,6 +1394,7 @@ static void testLabelRestart(std::string_view step) {
     server[static_cast<int>(UnitType::ITEM)].table[99] = &item;
     D2CLIENT_ServerSideUnitHashTables = server;
     D2CLIENT_ClientSideUnitHashTables = nullptr;
+    if (step == "properties") return testProperties();
     if (step == "cleanup") return testCleanup();
     if (step.starts_with("save-")) return testSaveIdentity(step);
     if (step.starts_with("profile-")) return testProfileRestart(step);

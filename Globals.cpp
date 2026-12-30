@@ -536,6 +536,13 @@ const utility::string_umap<std::wstring, std::wstring> CustomStats = {
 #undef STAT
 
 #define KV(STR, IDX) { L#STR, ##IDX## }
+#define LOCATION(name) KV(name, static_cast<int32_t>(ItemLocation::name))
+const utility::string_umap<std::wstring, int32_t> Locations = {
+	LOCATION(Unknown), LOCATION(Ground), LOCATION(Inventory), LOCATION(Stash), LOCATION(Cube),
+	LOCATION(Vendor), LOCATION(Equipped), LOCATION(Belt), LOCATION(Cursor), LOCATION(Socket)
+};
+#undef LOCATION
+
 const utility::string_umap<std::wstring, int32_t> Rarities = {
 		KV(None, 0), KV(Inferior, 1), KV(Normal, 2),
 		KV(Superior, 3), KV(Magic, 4), KV(Set, 5), KV(Rare, 6),
@@ -555,6 +562,7 @@ static std::unordered_map<T, Key> reverse_map(const std::unordered_map<Key, T, H
 	return r;
 }
 
+const std::unordered_map<int32_t, std::wstring> LocationsLookup = reverse_map(Locations);
 const std::unordered_map<int32_t, std::wstring> ItemTypesLookup = reverse_map(ItemTypes);
 const std::unordered_map<int32_t, std::wstring> RaritiesLookup = reverse_map(Rarities);
 const std::unordered_map<int32_t, std::wstring> QualitiesLookup = reverse_map(Qualities);

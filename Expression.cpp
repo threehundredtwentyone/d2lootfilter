@@ -17,7 +17,7 @@ static int32_t GetPingLevel(Unit* pUnit) {
 }
 
 static int32_t GetPlayerLevel(Unit* pUnit) {
-    return D2COMMON_STATLIST_GetUnitStatUnsigned(D2CLIENT_GetPlayerUnit(), Stat::LEVEL, 0);
+    return ReadCharacterLevel();
 }
 
 static int32_t GetItemLevel(Unit* pUnit) {
@@ -48,16 +48,17 @@ static int32_t GetAffixLevel(Unit* pUnit) {
 }
 
 static int32_t GetCraftAffixLevel(Unit* pUnit) {
-    int32_t cLvl = GetPlayerLevel(pUnit);
-    int32_t iLvl = GetItemLevel(pUnit);
     return GetAffixLevel(
-        iLvl / 2 + cLvl / 2,
+        GetCraftLevel(pUnit),
         GetLevel(pUnit),
         GetMagicLevel(pUnit)
     );
 }
 
 static const utility::string_umap<std::wstring, GlobalVariableFunction> GlobalVariables = {
+    { L"Location", &GetLocation },
+    { L"LarzukSockets", &GetLarzukSockets },
+    { L"CraftLevel", &GetCraftLevel },
     { L"MaxQuantity", &GetMaxQuantity },
     { L"InventoryQuantity", &GetInventoryQuantity },
     { L"InventoryMaxQuantity", &GetInventoryMaxQuantity },

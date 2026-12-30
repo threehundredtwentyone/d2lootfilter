@@ -1,0 +1,19 @@
+# Inspect the location of each item, then apply the normal filter.
+Show
+    SetDescription {Description}{Newline}Location: {Location}
+    Continue
+
+Show
+    Location Ground, Inventory, Cube, Stash, Vendor
+    LarzukSockets > 0
+    SetName {Name} [Larzuk: {LarzukSockets}]
+    Continue
+
+Show
+    Code amu
+    Rarity Magic
+    CraftLevel > 0
+    SetDescription {Description}{Newline}Craft level: {CraftLevel}
+    Continue
+
+Include "../item.filter"

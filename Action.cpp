@@ -4,6 +4,7 @@
 #include "D2Structs.h"
 #include "D2Ptrs.h"
 #include "ItemFilter.h"
+#include "Globals.h"
 
 typedef std::wstring(*TokenReplaceFunction)(ActionResult& action, Unit* pItem);
 
@@ -116,7 +117,15 @@ static std::wstring GetItemQuantity(ActionResult& action, Unit* pItem) {
 	return std::to_wstring(D2COMMON_STATLIST_GetUnitStatUnsigned(pItem, Stat::QUANTITY, 0));
 }
 
-static void ReplaceStackTokens(std::wstring& result, Unit* item) {
+static void ReplaceItemTokens(std::wstring& result, Unit* item) {
+	if (result.find(L"{Location}") != std::wstring::npos)
+		replace(result, L"{Location}", LocationsLookup.at(GetLocation(item)));
+	if (result.find(L"{LarzukSockets}") != std::wstring::npos) {
+		const auto sockets = GetLarzukResult(item);
+		replace(result, L"{LarzukSockets}", sockets.random ? L"1-2" : std::to_wstring(sockets.guaranteed));
+	}
+	if (result.find(L"{CraftLevel}") != std::wstring::npos)
+		replace(result, L"{CraftLevel}", std::to_wstring(GetCraftLevel(item)));
 	if (result.find(L"{MaxQuantity}") != std::wstring::npos)
 		replace(result, L"{MaxQuantity}", std::to_wstring(GetMaxQuantity(item)));
 	if (result.find(L"{InventoryQuantity}") != std::wstring::npos)
@@ -185,7 +194,7 @@ void SetNameAction::SetResult(ActionResult& action, Unit* pItem) const {
 	for (const auto& token : TOKEN_REPLACEMENT_FUNCTIONS) {
 		if (result.find(token.first) != std::wstring::npos) replace(result, token.first, token.second(action, pItem));
 	}
-	ReplaceStackTokens(result, pItem);
+	ReplaceItemTokens(result, pItem);
 	action.wsItemName = result;
 	action.bItemNameSet = true;
 }
@@ -205,7 +214,7 @@ void SetDescriptionAction::SetResult(ActionResult& action, Unit* pItem) const {
 	for (const auto& token : TOKEN_REPLACEMENT_FUNCTIONS) {
 		if (result.find(token.first) != std::wstring::npos) replace(result, token.first, token.second(action, pItem));
 	}
-	ReplaceStackTokens(result, pItem);
+	ReplaceItemTokens(result, pItem);
 	action.wsItemDesc = result;
 	action.bItemDescSet = true;
 }
