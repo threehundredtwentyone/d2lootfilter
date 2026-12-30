@@ -12,6 +12,7 @@
 #include <fstream>
 #include <charconv>
 #include <optional>
+#include <utility>
 
 // D2Win also draws non-item tooltips here. The candidate can be a small
 // integer (0x0D in the 1.13c block tooltip) or an unrelated address.
@@ -186,7 +187,7 @@ static bool ValidCreationUtc(std::string_view value) {
 	return CreationUtc({ DWORD(ticks), DWORD(ticks >> 32) }) == value;
 }
 
-static std::string ReadSaveCreation(bool& copied) {
+static std::string LocalSaveFolder() {
 	const auto& client = D2CLIENT_LabelKeys;
 	if (!client.savePath || !client.realm || *client.realm || selection.name.empty() ||
 		selection.name.find_first_of("\\/:*?\"<>|") != std::string::npos) return {};
@@ -196,6 +197,12 @@ static std::string ReadSaveCreation(bool& copied) {
 	if (!length || length == sizeof(folder)) return {};
 	std::string path(folder, length);
 	if (path.back() != '\\' && path.back() != '/') path += '\\';
+	return path;
+}
+
+static std::string ReadSaveCreation(bool& copied) {
+	auto path = LocalSaveFolder();
+	if (path.empty()) return {};
 	path += selection.name + ".d2s";
 	WIN32_FILE_ATTRIBUTE_DATA data{};
 	if (!GetFileAttributesExA(path.c_str(), GetFileExInfoStandard, &data) ||
@@ -208,9 +215,9 @@ static std::string ReadSaveCreation(bool& copied) {
 
 // Use the same escaping as older per-character filenames. A modded name
 // cannot introduce a path separator or an extra section header.
-static std::string CharacterKey() {
+static std::string CharacterKey(std::string_view name = selection.name) {
 	std::string key;
-	for (unsigned char c : selection.name) {
+	for (unsigned char c : name) {
 		if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
 			(c >= '0' && c <= '9') || c == '_' || c == '-') key += c;
 		else key += std::format("%{:02X}", c);
@@ -224,6 +231,12 @@ static std::string_view TrimState(std::string_view text) {
 	return text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
 }
 
+struct StateSection {
+	std::string_view key;
+	size_t start, end;
+	bool character = false;
+};
+
 // Only the current section is replaced. Preserve every other character's
 // bytes, including values introduced by a different version of the filter.
 struct CharacterFile {
@@ -231,7 +244,7 @@ struct CharacterFile {
 	size_t begin = std::string::npos;
 	size_t end = 0;
 
-	bool Read(std::string_view key) {
+	bool Read(std::string_view key, std::vector<StateSection>* sections = nullptr) {
 		if (GetFileAttributesW(stateFile) == INVALID_FILE_ATTRIBUTES)
 			return GetLastError() == ERROR_FILE_NOT_FOUND;
 		std::ifstream file(stateFile, std::ios::binary | std::ios::ate);
@@ -252,17 +265,32 @@ struct CharacterFile {
 			const auto newline = text.find('\n', pos);
 			pos = newline == text.npos ? text.size() : newline + 1;
 			const auto line = TrimState(std::string_view(text).substr(start, pos - start));
-			if (line.empty() || line.front() == ';' || line.front() == '#') continue;
+			if (line.empty()) {
+				if (sections && inSection && sections->back().end == start) sections->back().end = pos;
+				continue;
+			}
+			if (line.front() == ';' || line.front() == '#') continue;
 			if (line.front() == '[') {
 				if (line.size() < 3 || line.back() != ']') return false;
 				inSection = true;
-				inTarget = TrimState(line.substr(1, line.size() - 2)) == key;
+				const auto section = TrimState(line.substr(1, line.size() - 2));
+				if (sections) sections->push_back({ section, start, pos });
+				inTarget = section == key;
 				if (inTarget) {
 					if (begin != text.npos) return false; // ambiguous duplicate
 					begin = end = pos;
 				}
 			} else if (!inSection) return false;
-			else if (inTarget) end = pos; // preserve trailing comments and blank lines
+			else {
+				if (inTarget) end = pos; // preserve trailing comments and blank lines
+				if (sections) {
+					auto& section = sections->back();
+					section.end = pos;
+					const auto split = line.find('=');
+					if (split != line.npos && TrimState(line.substr(0, split)) == "DisplayMode")
+						section.character = true;
+				}
+			}
 		}
 		return true;
 	}
@@ -342,6 +370,17 @@ struct CharacterWriteLock {
 	}
 };
 
+static bool ReplaceStateFile(const wchar_t* path, std::string_view text) {
+	wchar_t temp[MAX_PATH];
+	if (!GetTempFileNameW(L".", L"d2l", 0, temp)) return false;
+	std::ofstream file(temp, std::ios::binary);
+	file << text;
+	file.close();
+	if (file && MoveFileExW(temp, path, MOVEFILE_REPLACE_EXISTING)) return true;
+	DeleteFileW(temp);
+	return false;
+}
+
 static bool WriteCharacterState(LabelMode mode, std::string_view profile, int filter, int ping, bool createOnly) {
 	if (selection.name.empty()) return false;
 	const auto key = CharacterKey();
@@ -365,14 +404,133 @@ static bool WriteCharacterState(LabelMode mode, std::string_view profile, int fi
 	shared.text.replace(shared.begin, shared.end - shared.begin,
 		(needsNewline ? "\n" : "") + settings + (followed ? "\n" : ""));
 
-	wchar_t temp[MAX_PATH];
-	if (!GetTempFileNameW(L".", L"d2l", 0, temp)) return false;
-	std::ofstream file(temp, std::ios::binary);
-	file << shared.text;
-	file.close();
-	if (file && MoveFileExW(temp, stateFile, MOVEFILE_REPLACE_EXISTING)) return true;
-	DeleteFileW(temp);
-	return false;
+	return ReplaceStateFile(stateFile, shared.text);
+}
+
+// Only accept a key the character writer could have produced. In particular,
+// never pass separators, wildcards or embedded NULs to the filesystem.
+static std::string CharacterName(std::string_view key) {
+	if (key.size() > 45) return {};
+	std::string name;
+	for (size_t i = 0; i < key.size(); ++i) {
+		unsigned char c = key[i];
+		if (c == '%') {
+			if (i + 2 >= key.size()) return {};
+			const auto hex = key.data() + i + 1;
+			auto result = std::from_chars(hex, hex + 2, c, 16);
+			if (result.ec != std::errc{} || result.ptr != hex + 2) return {};
+			i += 2;
+		}
+		if (c < 32) return {};
+		name += c;
+	}
+	if (name.size() > 15 || name.find_first_of("\\/:*?\"<>|") != name.npos ||
+		CharacterKey(name) != key) return {};
+	return name;
+}
+
+struct CleanupPreview {
+	std::string folder, character, original;
+	std::vector<std::string> missing;
+	bool operator==(const CleanupPreview&) const = default;
+};
+static std::optional<CleanupPreview> pendingCleanup;
+
+static std::string VerifiedCleanupFolder() {
+	const auto* current = D2CLIENT_LabelKeys.character;
+	if (!ItemFilter::IsTxtDataLoaded() || !announcedPlayer || !current ||
+		strnlen(current, 16) >= 16 || selection.name != current) return {};
+	const auto folder = LocalSaveFolder();
+	if (folder.empty()) return {};
+	char absolute[MAX_PATH]{};
+	const auto length = GetFullPathNameA(folder.c_str(), MAX_PATH, absolute, nullptr);
+	if (!length || length >= MAX_PATH) return {};
+	std::string path(absolute, length);
+	if (path.back() != '\\') path += '\\';
+	WIN32_FIND_DATAA active{};
+	const auto search = FindFirstFileA((path + selection.name + ".d2s").c_str(), &active);
+	if (search == INVALID_HANDLE_VALUE) return {};
+	FindClose(search);
+	if ((active.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
+		(!active.nFileSizeHigh && !active.nFileSizeLow)) return {};
+	return path;
+}
+
+static void CleanupCharacters(std::string_view argument) {
+	auto previous = std::exchange(pendingCleanup, std::nullopt);
+	const bool confirm = argument == "confirm";
+	if (!argument.empty() && !confirm) {
+		ERROR_LOG(L"Usage: /cleanup or /cleanup confirm");
+		return;
+	}
+	if (confirm && !previous) {
+		ERROR_LOG(L"Run /cleanup first to preview missing characters.");
+		return;
+	}
+
+	CharacterWriteLock lock;
+	CharacterFile shared;
+	std::vector<StateSection> sections;
+	if (!lock.acquired() || !shared.Read(CharacterKey(), &sections)) {
+		ERROR_LOG(L"Cleanup canceled. Cannot read d2lootfilter.state safely.");
+		return;
+	}
+	CleanupPreview plan{ VerifiedCleanupFolder(), selection.name };
+	if (plan.folder.empty()) {
+		ERROR_LOG(L"Cleanup canceled. Cannot verify the active local .d2s file.");
+		return;
+	}
+
+	// Probe exact filenames so Windows handles case and character encoding.
+	// Only a definite missing file qualifies. A missing folder is an error.
+	std::string cleaned;
+	size_t kept = 0;
+	for (const auto& section : sections) {
+		if (!section.character) continue;
+		const auto name = CharacterName(section.key);
+		if (name.empty() || !_stricmp(name.c_str(), plan.character.c_str())) continue;
+		const auto path = plan.folder + name + ".d2s";
+		WIN32_FILE_ATTRIBUTE_DATA data{};
+		if (GetFileAttributesExA(path.c_str(), GetFileExInfoStandard, &data)) continue;
+		if (GetLastError() != ERROR_FILE_NOT_FOUND || path.size() >= MAX_PATH) {
+			ERROR_LOG(L"Cleanup canceled. Cannot check all local saves.");
+			return;
+		}
+		plan.missing.push_back(name);
+		cleaned.append(shared.text, kept, section.start - kept);
+		kept = section.end;
+	}
+	if (plan.missing.empty()) {
+		INFO_LOG(L"Cleanup: No missing characters found.");
+		return;
+	}
+	cleaned.append(shared.text, kept);
+	plan.original = std::move(shared.text);
+	if (!confirm) {
+		std::wstring names;
+		for (const auto& name : plan.missing) {
+			if (names.size() + name.size() > 90) {
+				INFO_LOG(L"Missing: " + names);
+				names.clear();
+			}
+			if (!names.empty()) names += L", ";
+			for (unsigned char c : name) names += wchar_t(c);
+		}
+		INFO_LOG(L"Missing: " + names);
+		INFO_LOG(std::format(L"Cleanup: {} missing in this save folder. Use /cleanup confirm.", plan.missing.size()));
+		pendingCleanup = std::move(plan);
+		return;
+	}
+	if (*previous != plan) {
+		ERROR_LOG(L"Cleanup canceled. Settings or saves changed. Run /cleanup again.");
+		return;
+	}
+	if (!ReplaceStateFile(L"d2lootfilter.state.bak", plan.original) ||
+		!ReplaceStateFile(stateFile, cleaned)) {
+		ERROR_LOG(L"Cleanup failed. Original d2lootfilter.state kept.");
+		return;
+	}
+	INFO_LOG(std::format(L"Cleanup: Removed {} entries. Backup: d2lootfilter.state.bak", plan.missing.size()));
 }
 
 static bool SaveCharacterState(bool createOnly = false) {
@@ -676,6 +834,7 @@ void ItemFilter::SyncCharacter() {
 	if (selection.name == current) return;
 
 	announcedPlayer = nullptr;
+	pendingCleanup.reset();
 	const bool createSection = ReadCharacterState(current);
 	pendingLabelKey = 0;
 	heldRevealKey = 0;
@@ -816,7 +975,10 @@ void __stdcall ItemFilter::DrawGameUI() {
 		pendingLabelKey = 0;
 		heldRevealKey = 0;
 		escapeHeld = false;
-		if (!PanelOpen() && !D2CLIENT_LabelKeys.Blocked()) announcedPlayer = nullptr;
+		if (!PanelOpen() && !D2CLIENT_LabelKeys.Blocked()) {
+			announcedPlayer = nullptr;
+			pendingCleanup.reset();
+		}
 	} else {
 		SyncCharacter();
 		if (!m_Config.attempted) {
@@ -828,6 +990,7 @@ void __stdcall ItemFilter::DrawGameUI() {
 		if (D2CLIENT_ShowItems && IsLoaded() && !selection.name.empty()) {
 			const auto* player = D2CLIENT_GetPlayerUnit();
 			if (player && player != announcedPlayer) {
+				pendingCleanup.reset();
 				announcedPlayer = player;
 				CheckSaveCreation();
 				ShowFilterStatus();
@@ -1052,7 +1215,10 @@ BOOL __fastcall ItemFilter::UNITDRAW_DrawUnit(Unit* pUnit, uint32_t dwColorTint,
 }
 
 void __stdcall ItemFilter::UNITS_FreeUnit(Unit* pUnit) {
-	if (pUnit == announcedPlayer) announcedPlayer = nullptr;
+	if (pUnit == announcedPlayer) {
+		announcedPlayer = nullptr;
+		pendingCleanup.reset();
+	}
 	if (HasActions(pUnit)) {
 		trackedItems.erase(pUnit);
 		ITEM_ACTIONS.erase(pUnit->dwUnitId);
@@ -1245,6 +1411,10 @@ BOOL __stdcall ItemFilter::CallCommand(char* sCmd) {
 	auto argument = splitAt == cmd.npos ? cmd.substr(cmd.size()) : cmd.substr(splitAt);
 	while (!argument.empty() && (argument.front() == ' ' || argument.front() == '\t')) argument.remove_prefix(1);
 	while (!argument.empty() && (argument.back() == ' ' || argument.back() == '\t')) argument.remove_suffix(1);
+	if (command == "/cleanup") {
+		CleanupCharacters(argument);
+		return FALSE;
+	}
 	if (command == CMD_RELOAD) {
 		if (argument.empty()) ReloadFilter();
 		else { ERROR_LOG(std::wstring(L"Usage: /reload")); }

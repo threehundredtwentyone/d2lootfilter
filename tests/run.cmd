@@ -10,7 +10,7 @@ cl /nologo /std:c++20 /EHsc /MT /I. /FoRelease\tests\regression.obj /FeRelease\t
 cd Release\tests
 if not exist persistence mkdir persistence
 pushd persistence || exit /b 1
-for %%s in (initial locked filtered disabled all off invalid profile-save profile-restore profile-disabled profile-default level-save level-restore save-init save-reuse save-restart) do (
+for %%s in (initial locked filtered disabled all off invalid profile-save profile-restore profile-disabled profile-default level-save level-restore save-init save-reuse save-restart cleanup) do (
     ..\regression.exe --label-restart %%s || exit /b 1
 )
 popd

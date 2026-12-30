@@ -8,7 +8,7 @@
 static Unit item{};
 static Unit* live = &item;
 static int draws, palette, errors;
-static std::wstring lastStatus, lastError;
+static std::wstring lastStatus, lastError, lastMissing;
 static std::vector<std::wstring> labelMessages;
 static unsigned infoCount;
 static void __stdcall draw(uint32_t, uint32_t, uint32_t, uint32_t, uint8_t color, DrawMode) {
@@ -58,6 +58,7 @@ static uint32_t __stdcall statValue(const Unit* u, Stat stat, uint16_t) {
 static void __stdcall report(const wchar_t* text, TextColor color) {
     if (color == TextColor::YELLOW) {
         lastStatus = text;
+        if (lastStatus.starts_with(L"Missing: ")) lastMissing = lastStatus;
         ++infoCount;
         if (lastStatus.find(L"DisplayMode: ") != std::wstring::npos) labelMessages.push_back(lastStatus);
         return;
@@ -1140,6 +1141,105 @@ static void testSaveIdentity(std::string_view step) {
     std::wcout << L"Save creation, same-name reset, copies, missing path and rollback passed" << std::endl;
 }
 
+static void testCleanup() {
+    constexpr auto state = "d2lootfilter.state";
+    constexpr auto backup = "d2lootfilter.state.bak";
+    constexpr auto active = "cleanup saves\\Alex.d2s";
+    constexpr auto other = "cleanup saves\\bLAIR.D2S";
+    constexpr auto restored = "cleanup saves\\Gone.d2s";
+    auto read = [](const char* path) {
+        std::ifstream file(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(file), {});
+    };
+    auto command = [](std::string value) {
+        lastStatus.clear();
+        lastError.clear();
+        assert(!ItemFilter::CallCommand(value.data()));
+    };
+    std::filesystem::create_directories("cleanup saves");
+    std::filesystem::remove(backup);
+    std::filesystem::remove(restored);
+    std::filesystem::remove(active);
+    std::ofstream(other) << "other";
+    std::ofstream("cleanup saves\\Empty.d2s");
+    const std::string prefix = "\xEF\xBB\xBF; keep\r\n";
+    const std::string first = "[Gone]\nDisplayMode=all\nProfile=default\n\n";
+    const std::string keep = "# comment\r\n[Alex]\r\nDisplayMode=filtered\r\nFilterLevel=3\r\n"
+        "[Blair]\r\nDisplayMode=all\r\nFutureKey=keep\r\n[Future]\nKey=1\n"
+        "[Empty]\nDisplayMode=off\n[Bad%2FKey]\nDisplayMode=off\n";
+    const std::string original = prefix + first + keep + "[Gone%232]\nDisplayMode = off";
+    std::ofstream(state, std::ios::binary) << original;
+    D2CLIENT_GetPlayerUnit = getPlayer;
+    D2COMMON_UNITS_FreeUnit = freePlayer;
+    D2CLIENT_LabelKeys.realm = "";
+    D2CLIENT_LabelKeys.savePath = getTestSavePath;
+    testSavePath = "cleanup saves";
+    ItemFilter::DrawGameUI();
+    command("/cleanup");
+    assert(lastError.starts_with(L"Cleanup canceled"));
+    std::ofstream(active) << "active";
+    testSavePath = "missing path";
+    command("/cleanup");
+    assert(lastError.starts_with(L"Cleanup canceled"));
+    testSavePath = "cleanup saves";
+    D2CLIENT_LabelKeys.realm = "realm";
+    command("/cleanup");
+    assert(lastError.starts_with(L"Cleanup canceled"));
+    D2CLIENT_LabelKeys.realm = "";
+    command("/cleanup yes");
+    assert(lastError.starts_with(L"Usage:"));
+    command("/cleanup confirm");
+    assert(lastError.starts_with(L"Run /cleanup first"));
+    command("/cleanup");
+    assert(lastStatus.starts_with(L"Cleanup: 2 missing") && lastMissing == L"Missing: Gone, Gone#2");
+    assert(read(state) == original && !std::filesystem::exists(backup));
+
+    std::ofstream(restored) << "back";
+    command("/cleanup confirm");
+    assert(lastError.starts_with(L"Cleanup canceled") && read(state) == original);
+    std::filesystem::remove(restored);
+    command("/cleanup");
+    std::ofstream(state, std::ios::app | std::ios::binary) << "\n# edit";
+    command("/cleanup confirm");
+    assert(lastError.starts_with(L"Cleanup canceled") && read(state) == original + "\n# edit");
+    std::ofstream(state, std::ios::binary) << "[broken\nDisplayMode=all";
+    command("/cleanup");
+    assert(lastError.starts_with(L"Cleanup canceled") && !std::filesystem::exists(backup));
+    std::ofstream(state, std::ios::binary) << original;
+    command("/cleanup");
+    ItemFilter::UNITS_FreeUnit(&player);
+    ItemFilter::DrawGameUI();
+    command("/cleanup confirm");
+    assert(lastError.starts_with(L"Run /cleanup first"));
+    const auto current = read(state); // session entry records Alex's creation time
+    assert(current.find("D2SCreatedUtc=") != std::string::npos);
+    command("/cleanup");
+    HANDLE lock = CreateFileA(state, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    assert(lock != INVALID_HANDLE_VALUE);
+    command("/cleanup confirm");
+    CloseHandle(lock);
+    assert(lastError.starts_with(L"Cleanup failed") && read(state) == current);
+    command("/cleanup");
+    std::ofstream(backup) << "previous backup";
+    lock = CreateFileA(backup, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    assert(lock != INVALID_HANDLE_VALUE);
+    command("/cleanup confirm");
+    CloseHandle(lock);
+    assert(lastError.starts_with(L"Cleanup failed") && read(state) == current && read(backup) == "previous backup");
+    command("/cleanup");
+    command("/cleanup  confirm ");
+    assert(lastStatus.starts_with(L"Cleanup: Removed 2") && read(backup) == current);
+    const auto expected = prefix + current.substr(current.find("# comment"),
+        current.find("[Gone%232]") - current.find("# comment"));
+    assert(read(state) == expected && read(other) == "other" && read(active) == "active");
+    assert(*D2CLIENT_ShowItems && ItemFilter::FilterLevel() == 3);
+    command("/cleanup confirm");
+    assert(lastError.starts_with(L"Run /cleanup first"));
+    command("/cleanup");
+    assert(lastStatus.starts_with(L"Cleanup: No missing") && read(backup) == current && read(state) == expected);
+    std::wcout << L"Local save cleanup preview, confirmation, stale state, session and rollback passed" << std::endl;
+}
+
 // run.cmd launches a fresh process for every step in an isolated directory.
 static void testLabelRestart(std::string_view step) {
     constexpr auto state = "d2lootfilter.state";
@@ -1164,6 +1264,7 @@ static void testLabelRestart(std::string_view step) {
     server[static_cast<int>(UnitType::ITEM)].table[99] = &item;
     D2CLIENT_ServerSideUnitHashTables = server;
     D2CLIENT_ClientSideUnitHashTables = nullptr;
+    if (step == "cleanup") return testCleanup();
     if (step.starts_with("save-")) return testSaveIdentity(step);
     if (step.starts_with("profile-")) return testProfileRestart(step);
     if (step.starts_with("level-")) return testLevelRestart(step == "level-save");

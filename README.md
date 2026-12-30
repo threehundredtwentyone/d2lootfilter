@@ -395,6 +395,25 @@ cause a reset even if it is the same character. Use `/resetfilter` for a
 manual reset. A failed state write or invalid base filter leaves the previous
 settings intact. Deleting a save alone does not remove any section.
 
+### Cleaning up missing characters
+
+In a local 1.13c game, run `/cleanup` to preview character names whose
+`.d2s` files are missing from the **active save folder**. Check the names
+carefully if several mods, folders or realms share one state file. A save
+stored elsewhere will appear missing here.
+
+Run `/cleanup confirm` in the same game to remove the listed sections from
+`d2lootfilter.state`. The filter checks the active save, folder, state and
+missing names again. If the preview is stale, run `/cleanup` again.
+The active character must have a nonempty local save. Realm games, unknown
+paths and file access errors prevent cleanup.
+
+The filter saves the previous state in `d2lootfilter.state.bak` before
+replacing the state file. Each cleanup reuses this backup. To undo, close
+all game instances and copy the backup over `d2lootfilter.state`. Saves and
+old individual settings files remain untouched. An old individual file can
+still be imported if its name is used again.
+
 Escape suspends labels so the game can close a panel or open the game menu
 on the first press. The selected mode resumes after the menu closes. Focus
 changes and temporary reveals also leave the selection intact.
@@ -475,6 +494,8 @@ The filter has a few in-game commands for changing settings.
 | `/reload` | Validates and reloads the active profile. |
 | `/profile` | Shows the active profile. |
 | `/resetfilter` | Restore the four default settings for the current character name. |
+| `/cleanup` | Preview characters missing from the active local save folder. |
+| `/cleanup confirm` | Back up the shared state and remove the previewed sections. |
 | `/profile <name>` | Loads a profile or returns to the base filter with `/profile default`. |
 | `/mutedrops` | Toggles muting hidden drops until the next `/reload`, `/pl`, `/pinglevel` or restart. Reports the number muted. 1.13c only. |
 | `/stackcheck` | Reports inventory updates and ground key, scroll or potion visibility. See [Live inventory filters](#live-inventory-filters). |

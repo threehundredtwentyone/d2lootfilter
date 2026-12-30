@@ -51,7 +51,7 @@ PingLevel=4
 
 **Wiederverwendete Namen** — Beim Betreten eines lokalen Spiels liest der Filter im Speicherordner des 1.13c-Clients den Erstellungszeitpunkt der passenden `.d2s`-Datei. Beim ersten erfolgreichen Abgleich ergänzt er `D2SCreatedUtc` im vorhandenen Abschnitt und behält alle Einstellungen bei. Ein späterer Erstellungszeitpunkt setzt denselben Abschnitt auf `default`, die beiden Level aus `d2lootfilter.ini` und `DisplayMode: Off` zurück. Bei ungültigem Basisfilter oder einem Schreibfehler bleiben die bisherigen Werte erhalten.
 
-**Kopien und fehlende Dateien** — Bei einem älteren Erstellungsdatum oder einer letzten Änderung vor dem Erstellungsdatum geht der Filter von einer möglichen Rücksicherung aus und übernimmt nur den neuen Zeitstempel. Ein unverändertes Erstellungsdatum, ein unbekannter Speicherpfad, eine fehlende oder leere Datei und Realm-Spiele lösen keinen Reset aus. Der Filter verändert keine Spielstände. Er entfernt auch keine Abschnitte für nicht mehr vorhandene Namen.
+**Kopien und fehlende Dateien** — Bei einem älteren Erstellungsdatum oder einer letzten Änderung vor dem Erstellungsdatum geht der Filter von einer möglichen Rücksicherung aus und übernimmt nur den neuen Zeitstempel. Ein unverändertes Erstellungsdatum, ein unbekannter Speicherpfad, eine fehlende oder leere Datei und Realm-Spiele lösen keinen Reset aus. Der Filter verändert keine Spielstände. Das Löschen eines Spielstands allein entfernt keinen Abschnitt aus der Statusdatei.
 
 **Grenzen der Erkennung** — Ein Ersatzspielstand mit identischem Zeitstempel kann die bisherigen Werte übernehmen. Dafür bleibt `/resetfilter` verfügbar. Umgekehrt kann eine Kopie mit neuerem Erstellungsdatum und anschließender Änderung wie ein neuer Charakter aussehen.
 
@@ -72,6 +72,15 @@ PingLevel=4
 **Spieltest für Objektnamen** — Den Mauszeiger auf eine Truhe, Tür oder einen Gebietsausgang stellen, dessen Name bei ausgeschalteter Daueranzeige erscheint. Die gewählte Taste dreimal einzeln drücken und jeweils loslassen. Der Objektname soll in allen drei Ansichten sichtbar bleiben. In beiden Daueransichten die Maus vom Objekt wegbewegen und erneut darauf zeigen. Der Name soll verschwinden und wieder erscheinen. Ein direkt anvisierter Itemname hat Vorrang. Zusätzlich das Anklicken von Objekt und Item prüfen. Dieser Praxistest steht noch aus.
 
 **Rückfalloption** — In der vorhandenen `d2lootfilter.ini` unter `[Setting]` mit `AltToggle=0` und `/reload` zur normalen Haltefunktion zurückkehren. Mit `AltToggle=1` wieder einschalten. Erkennt der Filter die Tastenbelegung eines veränderten Clients nicht, bleibt die linke Alt-Taste der Umschalter. Ohne passende 1.13c-Erkennung bleibt die normale Haltefunktion erhalten. Die optionale Taste Ende blendet versteckte Funde zusätzlich für die Dauer des Tastendrucks ein. `RevealKey=0` deaktiviert sie.
+
+### Verwaiste Charaktereinträge entfernen
+
+1. Ein lokales Spiel mit einem bereits gespeicherten Charakter starten und im Chat `/cleanup` eingeben. Die Vorschau zeigt Namen, für die im **aktiven Speicherordner** keine passende `.d2s` vorhanden ist. Die Statusdatei bleibt unverändert.
+2. Die Namen prüfen. Wer dieselbe Statusdatei für mehrere Mods, Speicherordner oder Realms verwendet, kann hier auch weiterhin genutzte Namen sehen. In diesem Fall die Vorschau unbestätigt lassen.
+3. Im selben Spiel `/cleanup confirm` eingeben. Der Filter prüft Ordner, Statusdatei und fehlende Namen erneut. Bei Änderungen die Vorschau mit `/cleanup` wiederholen. Realm-Spiele, eine fehlende oder leere Datei des aktiven Charakters und Zugriffsfehler verhindern die Bereinigung.
+4. Zum Gegenprüfen in einer Testkopie bei geschlossenem Spiel einen Abschnitt mit einem unbenutzten Namen und `DisplayMode=off` ergänzen. Nach der Bestätigung sollte nur dieser Abschnitt fehlen, sofern alle anderen Spielstände vorhanden sind.
+
+**Sicherung** — Der Filter legt vor dem Ersetzen von `d2lootfilter.state` eine Sicherung unter `d2lootfilter.state.bak` an. Die nächste Bereinigung verwendet dieselbe Sicherungsdatei. Zum Wiederherstellen alle Spielinstanzen schließen und die Sicherung über `d2lootfilter.state` kopieren. Spielstände und alte Einzeldateien bleiben unverändert. Eine alte Einzeldatei kann bei erneuter Verwendung des Namens wieder importiert werden.
 
 ### Profile und Neuladen
 
