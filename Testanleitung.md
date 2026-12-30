@@ -22,7 +22,7 @@ Auf dem geprüften 1.13c-Client ist der Schalter standardmäßig aktiv. Die **li
 
 Danach beginnt der Durchlauf von vorn. Die Umschaltung ändert weder Chat- noch Soundregeln. Escape und ein Fensterwechsel setzen die Anzeige zurück. AltGr und Tastenkombinationen schalten nicht weiter.
 
-**Spieltest** — An einer Stelle mit sichtbaren und ausgeblendeten Funden alle drei Ansichten vergleichen. In jeder Ansicht einen Gegenstand anvisieren, laufen und eine Truhe oder Tür anklicken. Die Anzeige nutzt den spielinternen Alt-Modus. Bei Problemen mit der Zielauswahl die Daueranzeige abschalten. Das Verhalten der Maus muss im Spiel geprüft werden.
+**Spieltest für Objektnamen** — Den Mauszeiger auf eine Truhe, Tür oder einen Gebietsausgang stellen, dessen Name ohne Alt erscheint. Die linke Alt-Taste dreimal einzeln drücken und jeweils loslassen. Der Objektname soll in allen drei Ansichten sichtbar bleiben. In beiden Daueransichten die Maus vom Objekt wegbewegen und erneut darauf zeigen. Der Name soll verschwinden und wieder erscheinen. Ein direkt anvisierter Itemname hat Vorrang. Zusätzlich das Anklicken von Objekt und Item prüfen. Dieser Praxistest steht noch aus.
 
 **Rückfalloption** — In der vorhandenen `d2lootfilter.ini` unter `[Setting]` mit `AltToggle=0` und `/reload` zur bisherigen Alt-Haltefunktion zurückkehren. Mit `AltToggle=1` wieder einschalten. Ohne passende 1.13c-Erkennung bleibt die Alt-Haltefunktion erhalten. Die optionale Taste Ende blendet versteckte Funde zusätzlich für die Dauer des Tastendrucks ein. `RevealKey=0` deaktiviert sie.
 

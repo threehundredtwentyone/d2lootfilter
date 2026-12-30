@@ -72,7 +72,9 @@ static void testShutdown() {
     for (int i = 0; i < 256; ++i) initial[i] = static_cast<BYTE>(i);
     for (int cycle = 0; cycle < 3; ++cycle) {
         memcpy(buffer, initial, sizeof(initial));
-        for (int i = 0; i < 13; ++i) Hooking::SetCall(buffer + i * 16, buffer + 256, 9);
+        assert(!Hooking::SetCall(nullptr, buffer + 256, 6));
+        for (int i = 0; i < 13; ++i) assert(Hooking::SetCall(buffer + i * 16, buffer + 256, 9));
+        assert(Hooking::SetCall(buffer + 240, buffer + 256, 6));
         Hooking::SetJmp(buffer + 208, buffer + 256, 6);
         void* gateway = nullptr;
         Hooking::TrampolineHook(buffer + 224, buffer + 256, &gateway, 5);
@@ -256,7 +258,46 @@ static LRESULT __stdcall forwardMessage(HWND, int msg, WPARAM key, LPARAM) {
 
 static void __stdcall drawUI() {}
 
+static Unit* worldTarget;
+static int targetLookups;
+static Unit* __stdcall getWorldTarget() {
+    ++targetLookups;
+    return worldTarget;
+}
+
+// Run the actual x86 adapter with the game's original stack layout and
+// consume its flags in the same way as the client's conditional branch.
+static BOOL __declspec(naked) __stdcall keepSelection(BOOL labelHit) {
+    __asm {
+        sub esp, 0x18
+        call ItemFilter::CheckLabelHover_STUB_113c
+        setnz al
+        movzx eax, al
+        add esp, 0x18
+        ret 4
+    }
+}
+
+static void testWorldHover(bool toggled) {
+    static Unit target{};
+    worldTarget = &target;
+    for (auto type : { UnitType::OBJECT, UnitType::TILE, UnitType::MONSTER, UnitType::PLAYER }) {
+        target.dwUnitType = type;
+        assert(bool(keepSelection(FALSE)) == toggled);
+    }
+    const auto before = targetLookups;
+    assert(keepSelection(TRUE));
+    assert(targetLookups == before); // the mouse is on an item label
+    worldTarget = nullptr;
+    assert(!keepSelection(FALSE));  // cursor moved away, no stale tooltip
+    worldTarget = &item;
+    assert(!keepSelection(FALSE));  // permit normal item deselection
+    worldTarget = nullptr;
+}
+
 static void testAltCycle() {
+    auto* originalLookup = D2CLIENT_fpGroundHoverUnit;
+    D2CLIENT_fpGroundHoverUnit = &getWorldTarget;
     BOOL labels = FALSE;
     D2CLIENT_ShowItems = &labels;
     D2CLIENT_DrawGameUI = drawUI;
@@ -272,6 +313,7 @@ static void testAltCycle() {
     auto expect = [&](bool names, bool all) {
         ItemFilter::DrawGameUI();
         assert(bool(labels) == names);
+        testWorldHover(names);
         assert(bool(item.dwFlagEx & hidden) == !all);
         assert(ITEM_ACTIONS.at(99).bHide && !ItemFilter::IsFilterDebug());
     };
@@ -334,6 +376,8 @@ static void testAltCycle() {
     assert(ItemFilter::ReloadFilter());
     tap(); // unsupported versions pass all Alt events through
     expect(false, false);
+    D2CLIENT_fpGroundHoverUnit = originalLookup;
+    std::wcout << L"Object and exit tooltips, item label priority and deselection passed" << std::endl;
     std::wcout << L"Alt cycle, chords, focus, UI reset, reload and opt-out passed" << std::endl;
 }
 

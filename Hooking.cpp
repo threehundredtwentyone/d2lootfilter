@@ -3,7 +3,7 @@
 #include "Hooking.h"
 
 namespace {
-    // Up to 16 patches of 5-9 bytes each.
+    // Each installed patch uses 5-9 bytes.
     // Plain storage keeps teardown independent of C++ static destruction.
     struct Patch {
         void* address;
@@ -83,8 +83,8 @@ void Hooking::TrampolineHook(void* src, void* dst, void** orig, int len) {
     *orig = gateway;
 }
 
-void Hooking::SetCall(void* address, void* function, size_t size) {
-    Install(address, function, size, 0xE8);
+bool Hooking::SetCall(void* address, void* function, size_t size) {
+    return Install(address, function, size, 0xE8);
 }
 
 void Hooking::SetJmp(void* address, void* function, size_t size) {

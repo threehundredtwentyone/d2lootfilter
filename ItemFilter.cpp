@@ -24,12 +24,22 @@ static WPARAM heldRevealKey = 0;
 
 // The 1.13c client checks UI flag 13 right before drawing ground labels.
 // Only use it if the loaded renderer actually reads that relocated address.
-static BOOL* FindShowItemsFlag() {
+static BOOL* InstallLabelToggle() {
 	if (GetGameVersion() != D2Version::V113c || !DLLBASE_D2CLIENT) return nullptr;
 	const auto* check = reinterpret_cast<const BYTE*>(DLLBASE_D2CLIENT + 0xC3D4E);
 	const auto flag = DLLBASE_D2CLIENT + 0xFADB4;
 	if (check[0] != 0x39 || check[1] != 0x1D || memcmp(check + 2, &flag, sizeof(flag))
 		|| check[6] != 0x74 || check[7] != 0x13) return nullptr;
+
+	// Verify the lookup used by this renderer and the entire decision before
+	// enabling the toggle. Leave a different or already modified client alone.
+	const BYTE lookup[] = { 0xE8, 0x9F, 0x8A, 0xFF, 0xFF };
+	const BYTE decision[] = { 0x8B, 0x44, 0x24, 0x1C, 0x85, 0xC0, 0x5F, 0x5D, 0x75, 0x23 };
+	auto* site = reinterpret_cast<BYTE*>(DLLBASE_D2CLIENT + 0x59483);
+	if (!D2CLIENT_fpGroundHoverUnit ||
+		memcmp(reinterpret_cast<const void*>(DLLBASE_D2CLIENT + 0x58FDC), lookup, sizeof(lookup)) ||
+		memcmp(site, decision, sizeof(decision))) return nullptr;
+	if (!Hooking::SetCall(site, &ItemFilter::CheckLabelHover_STUB_113c, 6)) return nullptr;
 	return reinterpret_cast<BOOL*>(flag);
 }
 
@@ -37,6 +47,43 @@ enum class LabelMode { Off, Filtered, All };
 static LabelMode labelMode = LabelMode::Off;
 static bool altTap = false;
 static bool pendingLabels = false;
+
+// On 1.13c the world tooltip is drawn before the list of ground labels.
+// The list normally clears both tooltip and selection on a label miss.
+// Preserve the current world target during a toggle, never a previous frame's.
+static BOOL __stdcall HasWorldTarget() {
+	if (labelMode == LabelMode::Off) return FALSE;
+	using GetTarget = Unit* (__stdcall*)();
+	const auto* target = reinterpret_cast<GetTarget>(D2CLIENT_fpGroundHoverUnit)();
+	if (!target) return FALSE;
+	switch (target->dwUnitType) {
+	case UnitType::OBJECT:
+	case UnitType::TILE:
+	case UnitType::MONSTER:
+	case UnitType::PLAYER:
+		return TRUE;
+	default:
+		return FALSE;
+	}
+}
+
+// Reproduce the client's label-hit test. The inserted call adds one return
+// address to the original stack offset. The following pops preserve ZF for JNZ.
+void __declspec(naked) __stdcall ItemFilter::CheckLabelHover_STUB_113c() {
+	__asm {
+		mov eax, [esp + 0x20]
+		test eax, eax
+		jnz finished
+		push ecx
+		push edx
+		call HasWorldTarget
+		pop edx
+		pop ecx
+		test eax, eax
+	finished:
+		ret
+	}
+}
 
 static bool RevealAll() {
 	return heldRevealKey || labelMode == LabelMode::All;
@@ -135,7 +182,7 @@ const char* CMD_TEST = "/test";
 const char* CMD_CLIP = "/clip";
 
 ItemFilter::ItemFilter() {
-	D2CLIENT_ShowItems = FindShowItemsFlag();
+	D2CLIENT_ShowItems = InstallLabelToggle();
 	//check if plugy already installed a command hook
 	//if so we do a trampoline, if not we isntall our own stub.
 	bool IsPlugyCommandHook = (*(BYTE*)D2CLIENT_callCommand) == 0xE8;

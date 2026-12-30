@@ -330,8 +330,10 @@ logs them to `d2lootfilter-errors.log` if the directory is writable.
 On supported 1.13c clients, tap **left Alt** to cycle between filtered ground
 labels, all ground labels and normal hover-only display. Release the key after
 each tap. Escape or leaving the game window returns to normal display. AltGr
-and keyboard shortcuts do not advance the cycle. This uses the game's own
-label mode, so check mouse targeting and object interaction in game.
+and keyboard shortcuts do not advance the cycle. When no ground label is
+under the cursor, both toggle modes preserve the current world target so you
+can still see names on chests, doors and exits. A hovered loot label takes
+priority. Verify both item pickup and object interaction in game.
 
 To restore the game's usual hold behavior, set `AltToggle=0` under `[Setting]`
 and run `/reload`. Clients without the verified 1.13c layout retain that behavior.
