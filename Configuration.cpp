@@ -217,6 +217,7 @@ void GameVariables::Initialize(Condition& condition, uint32_t line) const {
 	case ConditionType::CLASS: variables = &ItemTypes; break;
 	case ConditionType::RARITY: variables = &Rarities; break;
 	case ConditionType::LOCATION: variables = &Locations; break;
+	case ConditionType::VENDORNAME: variables = &Vendors; break;
 	case ConditionType::QUALITY: variables = &Qualities; break;
 	case ConditionType::AREA_LEVEL: throw std::invalid_argument("AreaLevel is not implemented");
 	default: break;

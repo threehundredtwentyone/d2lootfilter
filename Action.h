@@ -12,6 +12,7 @@ struct ActionResult {
 	uint32_t nEvaluatedQuantity = 0;
 	std::optional<ItemAnimationMode> evaluatedMode;
 	std::optional<ItemLocation> location;
+	std::optional<VendorOffer> offer;
 	std::optional<LarzukResult> larzuk;
 	std::optional<int32_t> craftLevel;
 	bool usesQuantity = false;

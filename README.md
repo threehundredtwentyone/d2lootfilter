@@ -137,6 +137,9 @@ The operators are as followed. If no operator is specified `=` is implied.
 | Gold `<Operator> <Value>` | Gold value |
 | Defense `<Operator> <Value>` | Defense |
 | Price `<Operator> <Value>` | Price when vendoring item |
+| BuyPrice `<Operator> <Number>` | Cost of one purchase from the current vendor. |
+| Affordable `<Boolean>` | Whether carried gold plus personal stash gold covers that cost. |
+| VendorName `<Name>` | Current merchant, e.g. `VendorName Akara, Drognan`. See [Vendor filters](#vendor-filters). |
 | Identified `<Boolean>` | Boolean True or False |
 | Armor `<Boolean>` | Boolean True or False. True if item is any armor. |
 | Weapon `<Boolean>` | Boolean True or False. True if item is any weapon. |
@@ -225,6 +228,41 @@ Show
     CraftLevel >= 90
     SetDescription {Description}{Newline}Craft level: {CraftLevel}
 ```
+
+### Vendor filters
+
+On a verified 1.13c client these conditions match shop stock only. They
+work independently of `Location Vendor`. For example, highlight offers at
+Akara or Drognan that cost at most 25,000 gold and fit your budget.
+
+```text
+Show
+    VendorName Akara, Drognan
+    BuyPrice <= 25000
+    Affordable True
+    SetName {Green}[{BuyPrice}] {Name}
+    SetDescription {Description}{Newline}{VendorName} | Affordable: {Affordable}
+```
+
+- `BuyPrice` uses the game's purchase calculation for the active merchant,
+  difficulty, quest flags and trade or gamble mode. `Price` keeps its
+  original selling-price behavior.
+- `Affordable True` includes exact payment. The check uses gold on the
+  character and in the personal stash. It ignores separate PlugY shared
+  gold, free inventory space and equipment requirements.
+- `VendorName` accepts the English names Akara, Charsi, Gheed, Drognan,
+  Elzix, Fara, Lysander, Alkor, Asheara, Hratli, Ormus, Halbu, Jamella,
+  Anya, Larzuk and Malah. Names can be quoted or comma-separated.
+
+All three tokens work in names and descriptions. A missing value prints
+`-` and fails the corresponding condition, including `Affordable False`
+and negative comparisons. Moving an item to the backpack clears its offer.
+
+Copy [vendor.filter](doc/ENG/profiles/vendor.filter) into `profiles` next to
+`item.filter` and enter `/profile vendor`. The sample colors purchase prices
+green or red and shows the merchant and affordability in the tooltip.
+Other items follow the included base filter. Adjust the Include for a
+different base filename. Return with `/profile default` or your previous profile.
 
 ### Live inventory filters
 

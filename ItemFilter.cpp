@@ -27,6 +27,26 @@ static void RefreshCraftRules();
 static bool backpackDirty = false;
 static WPARAM heldRevealKey = 0;
 
+D2Shop D2Shop::Read113c(uintptr_t base) {
+	if (!base) return {};
+	// Check the NPC lookup and the purchase tooltip's choice between
+	// normal trade (0) and gambling (2), including relocated operands.
+	const auto* lookup = reinterpret_cast<const BYTE*>(base + 0x46150);
+	const auto* price = reinterpret_cast<const BYTE*>(base + 0x46414);
+	const auto npc = base + 0x11971D;
+	const auto active = npc + offsetof(D2NpcInteraction, active);
+	const auto gamble = base + 0x1197A8;
+	const BYTE lookupCheck[] = { 0x85, 0xC0, 0x74, 0x26, 0x8B, 0x0D };
+	const BYTE priceCheck[] = { 0x33, 0xDB, 0x85, 0xC0, 0x74, 0x05, 0xBB, 2, 0, 0, 0,
+		0xE8, 0x27, 0xFD, 0xFF, 0xFF };
+	if (lookup[0] != 0xA1 || memcmp(lookup + 1, &active, sizeof(active)) ||
+		memcmp(lookup + 5, lookupCheck, sizeof(lookupCheck)) ||
+		memcmp(lookup + 11, &npc, sizeof(npc)) ||
+		price[0] != 0xA1 || memcmp(price + 1, &gamble, sizeof(gamble)) ||
+		memcmp(price + 5, priceCheck, sizeof(priceCheck))) return {};
+	return { reinterpret_cast<const D2NpcInteraction*>(npc), reinterpret_cast<const BOOL*>(gamble) };
+}
+
 // Use the same live binding table as the game's keyboard dispatcher. Check
 // its bounds, entry stride and Show Items callbacks before reading the table.
 D2LabelKeys D2LabelKeys::Read113c(uintptr_t base) {
@@ -743,6 +763,7 @@ ItemFilter::ItemFilter() {
 		//Load Datatables Hook
 		Hooking::TrampolineHook(D2CLIENT_DrawGameUI, &DrawGameUI, reinterpret_cast<void**>(&D2CLIENT_DrawGameUI), 6);
 	} else if (GetGameVersion() == D2Version::V113c) {
+		D2CLIENT_Shop = D2Shop::Read113c(DLLBASE_D2CLIENT);
 		InstallDropSoundHook(reinterpret_cast<void*>(DLLBASE_D2CLIENT + 0x827C0));
 
 		//Item Action Own/World Packet Hooks
@@ -1084,6 +1105,7 @@ static bool HasCurrentDisplayActions(Unit* pItem) {
 		}
 	}
 	if ((cached.location && *cached.location != ReadLocation(pItem)) ||
+		(cached.offer && *cached.offer != ReadVendorOffer(pItem, cached.offer->priceRequested)) ||
 		(cached.larzuk && *cached.larzuk != ReadLarzukSockets(pItem)) ||
 		(cached.craftLevel && *cached.craftLevel != ReadCraftLevel(pItem, ReadCharacterLevel())) ||
 		(cached.evaluatedMode && *cached.evaluatedMode != pItem->eItemAnimMode) ||
@@ -1546,6 +1568,7 @@ void ItemFilter::DebugRule(uint32_t nLineNumber) {
 		ERROR_LOG(std::format(L"No item found under cursor."));
 		return;
 	}
+	HasCurrentDisplayActions(pUnit);
 	INFO_LOG(m_Config.Source(nLineNumber));
 	for (auto& condition : rule->second.GetConditions()) {
 		TextColor color = condition->Evaluate(pUnit) ? TextColor::GREEN : TextColor::RED;

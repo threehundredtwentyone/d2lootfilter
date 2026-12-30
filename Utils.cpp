@@ -198,6 +198,46 @@ ItemLocation ReadLocation(const Unit* item) {
     }
 }
 
+VendorOffer ReadVendorOffer(Unit* item, bool withPrice) {
+    VendorOffer offer;
+    offer.priceRequested = withPrice;
+    const auto& shop = D2CLIENT_Shop;
+    if (ReadLocation(item) != ItemLocation::Vendor || !shop.npc || !shop.npc->active ||
+        !D2CLIENT_FindServerSideUnit) return offer;
+    const auto id = shop.npc->unitId;
+    const auto* npc = D2CLIENT_FindServerSideUnit(id, UnitType::MONSTER);
+    if (!npc || npc->dwUnitId != id || npc->dwUnitType != UnitType::MONSTER ||
+        !VendorsLookup.contains(npc->dwLineId)) return offer;
+    offer.vendor = npc->dwLineId;
+    if (!withPrice || !shop.gambling || !D2CLIENT_GetPlayerUnit || !D2CLIENT_GetQuestFlags ||
+        !D2CLIENT_GetDifficulty || !D2COMMON_ITEMS_GetTransactionCost ||
+        !D2COMMON_STATLIST_GetUnitStatUnsigned) return offer;
+
+    auto* player = D2CLIENT_GetPlayerUnit();
+    auto* quests = D2CLIENT_GetQuestFlags();
+    if (!player || !quests) return offer;
+    // Match the native shop tooltip. Transaction 1 is the existing sell price.
+    const int price = D2COMMON_ITEMS_GetTransactionCost(player, item, D2CLIENT_GetDifficulty(),
+        quests, offer.vendor, *shop.gambling ? 2 : 0);
+    if (price < 0) return offer;
+    offer.buyPrice = price;
+    const uint64_t gold = D2COMMON_STATLIST_GetUnitStatUnsigned(player, Stat::GOLD, 0);
+    const uint64_t bank = D2COMMON_STATLIST_GetUnitStatUnsigned(player, Stat::GOLDBANK, 0);
+    offer.affordable = gold + bank >= static_cast<uint64_t>(price);
+    return offer;
+}
+
+VendorOffer GetVendorOffer(Unit* item, bool withPrice) {
+    // Record location even on a failed condition. A purchase can move an item
+    // from shop to backpack without changing its animation mode.
+    if (!item || GetLocation(item) != static_cast<int32_t>(ItemLocation::Vendor)) return {};
+    auto it = ITEM_ACTIONS.find(item->dwUnitId);
+    if (it == ITEM_ACTIONS.end()) return ReadVendorOffer(item, withPrice);
+    auto& offer = it->second.offer;
+    if (!offer || (withPrice && !offer->priceRequested)) offer = ReadVendorOffer(item, withPrice);
+    return *offer;
+}
+
 static_assert(sizeof(ItemTypesTxt) == 0xE4 && offsetof(ItemTypesTxt, nMaxSock1) == 0x1A);
 static_assert(offsetof(ItemsTxt, nGemSockets) == 0x138);
 

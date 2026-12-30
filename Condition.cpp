@@ -239,6 +239,19 @@ void WeaponCondition::Initialize(uint32_t nLineNumber, const utility::string_uma
 	m_Expression->SetVariables(nLineNumber, variables);
 };
 
+bool VendorCondition::Evaluate(Unit* item) {
+	const bool nameOnly = m_Type == ConditionType::VENDORNAME;
+	const auto offer = GetVendorOffer(item, !nameOnly);
+	// Missing information must never satisfy "Affordable False", a low
+	// price threshold or a negated vendor name.
+	if (offer.vendor < 0 || (!nameOnly && offer.buyPrice < 0)) {
+		m_Left.SetValue(-1);
+		return false;
+	}
+	m_Left.SetValue(nameOnly ? offer.vendor : m_Type == ConditionType::BUYPRICE ? offer.buyPrice : int(offer.affordable));
+	return m_Expression->Evaluate(item);
+}
+
 bool PriceCondition::Evaluate(Unit* pItem) {
 	Unit* pPlayer = D2CLIENT_GetPlayerUnit();
 	if (pItem != NULL && pPlayer != NULL) {

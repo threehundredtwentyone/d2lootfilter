@@ -110,6 +110,20 @@ struct D2LabelKeys {
 };
 inline D2LabelKeys D2CLIENT_LabelKeys;
 
+// The 1.13c interaction record starts at an unaligned address.
+#pragma pack(push, 1)
+struct D2NpcInteraction {
+	uint32_t unitId;
+	BOOL active;
+};
+#pragma pack(pop)
+struct D2Shop {
+	const D2NpcInteraction* npc = nullptr;
+	const BOOL* gambling = nullptr;
+	static D2Shop Read113c(uintptr_t base);
+};
+inline D2Shop D2CLIENT_Shop;
+
 P2(D2CLIENT, ServerSideUnitHashTables, UnitHashTable, 0x11B600, 0x10A608, 0x3A5E70); // Updated 1.14d //007A5E70-BASE
 P2(D2CLIENT, ClientSideUnitHashTables, UnitHashTable, 0x11AA00, 0x109A08, 0x3A5270); // Updated 1.14d //007A5270-BASE
 

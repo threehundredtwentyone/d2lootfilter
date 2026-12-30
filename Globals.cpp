@@ -543,6 +543,15 @@ const utility::string_umap<std::wstring, int32_t> Locations = {
 };
 #undef LOCATION
 
+// English filter names are independent of the client's language.
+const utility::string_umap<std::wstring, int32_t> Vendors = {
+	KV(Akara, 148), KV(Charsi, 154), KV(Gheed, 147),
+	KV(Drognan, 177), KV(Elzix, 199), KV(Fara, 178), KV(Lysander, 202),
+	KV(Alkor, 254), KV(Asheara, 252), KV(Hratli, 253), KV(Ormus, 255),
+	KV(Halbu, 257), KV(Jamella, 405),
+	KV(Anya, 512), KV(Larzuk, 511), KV(Malah, 513)
+};
+
 const utility::string_umap<std::wstring, int32_t> Rarities = {
 		KV(None, 0), KV(Inferior, 1), KV(Normal, 2),
 		KV(Superior, 3), KV(Magic, 4), KV(Set, 5), KV(Rare, 6),
@@ -562,6 +571,7 @@ static std::unordered_map<T, Key> reverse_map(const std::unordered_map<Key, T, H
 	return r;
 }
 
+const std::unordered_map<int32_t, std::wstring> VendorsLookup = reverse_map(Vendors);
 const std::unordered_map<int32_t, std::wstring> LocationsLookup = reverse_map(Locations);
 const std::unordered_map<int32_t, std::wstring> ItemTypesLookup = reverse_map(ItemTypes);
 const std::unordered_map<int32_t, std::wstring> RaritiesLookup = reverse_map(Rarities);

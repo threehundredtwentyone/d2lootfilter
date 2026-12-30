@@ -20,6 +20,7 @@ static Unit* __fastcall lookup(uint32_t id, UnitType type) {
 }
 static uint32_t quantity = 17;
 static uint32_t characterLevel = 0, socketCount = 0;
+static uint32_t pocketGold = 0, stashGold = 0;
 static BOOL __stdcall noType(Unit*, ItemType) { return FALSE; }
 static Unit* __stdcall noPlayer() { return nullptr; }
 static Unit player{}, stacks[7]{};
@@ -45,6 +46,8 @@ static void __fastcall mergeKey(uint8_t*) { carried = 12; }
 static uint64_t statReads = 0;
 static uint32_t __stdcall statValue(const Unit* u, Stat stat, uint16_t) {
     ++statReads;
+    if (stat == Stat::GOLD && u == &player) return pocketGold;
+    if (stat == Stat::GOLDBANK && u == &player) return stashGold;
     if (stat == Stat::LEVEL && u == &player) return characterLevel;
     if (stat == Stat::ITEM_NUMSOCKETS && u == &item) return socketCount;
     if (testingTomes) {
@@ -786,6 +789,9 @@ static void testExampleFilter(ItemDataTbl& items, const char* extra) {
     assert(filter.LoadSettings("properties"));
     assert(GlobalRules.size() == 364 && GlobalStyles.size() == 11);
     std::wcout << L"Item properties profile passed (364 rules, 11 styles)" << std::endl;
+    assert(filter.LoadSettings("vendor"));
+    assert(GlobalRules.size() == 363 && GlobalStyles.size() == 11);
+    std::wcout << L"Vendor profile passed (363 rules, 11 styles)" << std::endl;
     if (extra) {
         std::ofstream("d2lootfilter.ini") << "[Setting]\nPath=" << extra << "\n";
         assert(filter.LoadSettings("default"));
@@ -1246,6 +1252,146 @@ static void testCleanup() {
     std::wcout << L"Local save cleanup preview, confirmation, stale state, session and rollback passed" << std::endl;
 }
 
+static Unit vendor{};
+static BitBuffer questFlags{};
+static int shopPrice, priceQueries;
+static BOOL gamble;
+static Unit* __fastcall lookupShop(uint32_t id, UnitType type) {
+    if (type == UnitType::MONSTER && id == vendor.dwUnitId) return &vendor;
+    return lookup(id, type);
+}
+static uint8_t __stdcall shopDifficulty() { return 2; }
+static BitBuffer* __stdcall shopQuests() { return &questFlags; }
+static int __stdcall cost(Unit* buyer, Unit* stock, int difficulty, BitBuffer* quests, int npc, int type) {
+    assert(buyer == &player && stock == &item && difficulty == 2 && quests == &questFlags);
+    if (type == 1) return 17; // original Price
+    assert(npc == static_cast<int>(vendor.dwLineId) && type == (gamble ? 2 : 0));
+    ++priceQueries;
+    return gamble ? 999 : shopPrice;
+}
+
+static void testVendor() {
+    // Relocated 1.13c references, checked without executing client code.
+    std::vector<BYTE> image(0x120000);
+    const auto base = reinterpret_cast<uintptr_t>(image.data());
+    auto put = [&](size_t offset, uintptr_t value) { memcpy(image.data() + offset, &value, sizeof(value)); };
+    image[0x46150] = image[0x46414] = 0xA1;
+    put(0x46151, base + 0x119721);
+    const BYTE check[] = {0x85, 0xC0, 0x74, 0x26, 0x8B, 0x0D};
+    memcpy(image.data() + 0x46155, check, sizeof(check));
+    put(0x4615B, base + 0x11971D);
+    put(0x46415, base + 0x1197A8);
+    const BYTE mode[] = {0x33, 0xDB, 0x85, 0xC0, 0x74, 5, 0xBB, 2, 0, 0, 0, 0xE8, 0x27, 0xFD, 0xFF, 0xFF};
+    memcpy(image.data() + 0x46419, mode, sizeof(mode));
+    auto shop = D2Shop::Read113c(base);
+    assert(shop.npc == reinterpret_cast<D2NpcInteraction*>(base + 0x11971D));
+    assert(shop.gambling == reinterpret_cast<BOOL*>(base + 0x1197A8));
+    for (auto offset : {0x46151, 0x46156, 0x4615B, 0x46415, 0x46420, 0x46425}) {
+        image[offset] ^= 1;
+        assert(!D2Shop::Read113c(base).npc);
+        image[offset] ^= 1;
+    }
+
+    D2CLIENT_LabelKeys = {};
+    D2CLIENT_GetPlayerUnit = getPlayer;
+    D2CLIENT_FindServerSideUnit = lookupShop;
+    D2CLIENT_GetDifficulty = shopDifficulty;
+    D2CLIENT_GetQuestFlags = shopQuests;
+    D2COMMON_ITEMS_GetTransactionCost = cost;
+    vendor.dwUnitType = UnitType::MONSTER;
+    vendor.dwUnitId = 331;
+    vendor.dwLineId = 148;
+    D2NpcInteraction interaction{vendor.dwUnitId, TRUE};
+    D2CLIENT_Shop = { &interaction, &gamble };
+    Unit* hover = &item;
+    D2CLIENT_GetHoverItem = &hover;
+    auto label = [] {
+        wchar_t name[125] = L"Staff";
+        ItemFilter::HandleItemName(&item, name, 125);
+        return std::wstring(name);
+    };
+    auto tooltip = [] {
+        wchar_t text[2048] = L"Info";
+        ItemFilter::GetItemDesc(text);
+        return std::wstring(text);
+    };
+    auto load = [](const char* rules) {
+        std::ofstream("item.filter") << rules;
+        assert(ItemFilter::ReloadFilter());
+    };
+    shopPrice = 250;
+    pocketGold = 50;
+    stashGold = 199;
+    load("Show\n VendorName Akara, \"Drognan\"\n BuyPrice <= 250\n Affordable True\n"
+         " SetName {Name} {VendorName} {BuyPrice} {Affordable}\n"
+         " SetDescription {Description} {BuyPrice} {VendorName} {Affordable}\n"
+         "Show\n Affordable False\n SetName Low {VendorName} {BuyPrice}\n"
+         "Show\n VendorName != Akara\n SetName Other {VendorName}\n"
+         "Show\n BuyPrice <= 0\n SetName Free\n");
+    assert(label() == L"Staff" && !priceQueries);
+    item.eItemAnimMode = ItemAnimationMode::INVENTORY;
+    assert(label() == L"Staff" && !priceQueries);
+    item.pItemData->dwItemFlags = ItemFlags::INSTORE;
+    assert(label() == L"Low Akara 250");
+    ++stashGold;
+    assert(tooltip() == L"Info 250 Akara True" && label() == L"Staff Akara 250 True");
+    pocketGold = 251; stashGold = 0;
+    shopPrice = 251;
+    assert(label() == L"Staff"); // price threshold changed, still affordable
+    shopPrice = 250;
+    vendor.dwLineId = 177;
+    assert(label() == L"Staff Drognan 250 True");
+    vendor.dwLineId = 147;
+    assert(label() == L"Other Gheed");
+    gamble = TRUE;
+    assert(label() == L"Low Gheed 999");
+    gamble = FALSE;
+    interaction.active = FALSE;
+    assert(label() == L"Staff");
+    interaction.active = TRUE;
+    interaction.unitId = 900;
+    assert(label() == L"Staff");
+    interaction.unitId = vendor.dwUnitId;
+    vendor.dwLineId = 9999;
+    assert(label() == L"Staff");
+    vendor.dwLineId = 148;
+    shopPrice = -1;
+    assert(label() == L"Staff");
+    shopPrice = 250;
+    D2CLIENT_GetPlayerUnit = noPlayer;
+    assert(label() == L"Staff");
+    D2CLIENT_GetPlayerUnit = getPlayer;
+    assert(label() == L"Staff Akara 250 True");
+    std::ofstream("item.filter") << "Show\n VendorName Akraa\n";
+    assert(!ItemFilter::ReloadFilter() && lastError.find(L"Akraa") != lastError.npos);
+    assert(label() == L"Staff Akara 250 True");
+    load("Show\n SetName {VendorName} {BuyPrice} {Affordable} {Price}\n");
+    assert(label() == L"Akara 250 True 17");
+    D2CLIENT_Shop = {};
+    assert(label() == L"- - - 17");
+    D2CLIENT_Shop = { &interaction, &gamble };
+    assert(label() == L"Akara 250 True 17");
+    item.pItemData->dwItemFlags = 0;
+    assert(label() == L"- - - 17");
+    auto before = priceQueries;
+    load("Show\n VendorName Anya\n SetName {VendorName}\n");
+    vendor.dwLineId = 512;
+    item.dwFlagEx |= static_cast<uint32_t>(UnitFlagEx::ISVENDORITEM);
+    assert(label() == L"Anya" && priceQueries == before);
+    // Run the packaged rules against the same stock, with a tiny base filter.
+    std::filesystem::create_directories("profiles");
+    std::filesystem::copy_file("../../../doc/ENG/profiles/vendor.filter", "profiles/vendor.filter",
+        std::filesystem::copy_options::overwrite_existing);
+    std::ofstream("item.filter") << "Show\n SetName Base {Name}\n";
+    assert(ItemFilter::ReloadFilter("vendor"));
+    assert(label().ends_with(L"[250]") && tooltip() == L"Info\nAnya | Affordable: True");
+    pocketGold = 249;
+    assert(tooltip() == L"Info\nAnya | Affordable: False");
+    item.dwFlagEx = 0;
+    assert(label() == L"Base Staff" && tooltip() == L"Info");
+    std::wcout << L"Vendor lookup, purchases, gambling, gold, invalid context and live updates passed" << std::endl;
+}
+
 static void testProperties() {
     D2CLIENT_LabelKeys = {};
     D2CLIENT_GetPlayerUnit = getPlayer;
@@ -1394,6 +1540,7 @@ static void testLabelRestart(std::string_view step) {
     server[static_cast<int>(UnitType::ITEM)].table[99] = &item;
     D2CLIENT_ServerSideUnitHashTables = server;
     D2CLIENT_ClientSideUnitHashTables = nullptr;
+    if (step == "vendor") return testVendor();
     if (step == "properties") return testProperties();
     if (step == "cleanup") return testCleanup();
     if (step.starts_with("save-")) return testSaveIdentity(step);

@@ -47,6 +47,16 @@ ItemsTxt* GetItemsTxt(Unit* pUnit);
 enum class ItemLocation : int32_t {
     Unknown, Ground, Inventory, Stash, Cube, Vendor, Equipped, Belt, Cursor, Socket
 };
+struct VendorOffer {
+    int32_t vendor = -1;
+    int32_t buyPrice = -1;
+    bool affordable = false;
+    bool priceRequested = false;
+    bool operator==(const VendorOffer&) const = default;
+};
+VendorOffer ReadVendorOffer(Unit* item, bool withPrice);
+VendorOffer GetVendorOffer(Unit* item, bool withPrice);
+
 struct LarzukResult {
     int32_t guaranteed = 0;
     bool random = false;

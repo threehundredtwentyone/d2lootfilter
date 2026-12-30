@@ -14,12 +14,13 @@ enum class ConditionType : uint8_t {
 	RUNE, ID, GOLD, STATS, DEFENSE, ARMOR, WEAPON, PRICE, QUANTITY, MODE,
 	IDENTIFIED, SOCKETS, WIDTH, HEIGHT, RANDOM, OWNED,
 	HASWEIGHT, MAXQUANTITY, INVENTORYQUANTITY, INVENTORYMAXQUANTITY,
-	LOCATION, LARZUKSOCKETS, CRAFTLEVEL
+	LOCATION, LARZUKSOCKETS, CRAFTLEVEL, BUYPRICE, AFFORDABLE, VENDORNAME
 };
 
 static const wchar_t* CONDITIONS[] = { L"", L"Code", L"Type", L"PlayerClass", L"Class", L"Rarity", L"Ethereal", L"Runeword", L"Prefix", L"Suffix", L"ItemLevel", L"Quality", L"AreaLevel", L"CharacterLevel",
 	L"Difficulty", L"Rune", L"Id", L"Gold", L"Stats", L"Defense", L"Armor", L"Weapon", L"Price", L"Quantity",L"Mode", L"Identified", L"Sockets", L"Width", L"Height", L"Random", L"Owned", L"HasWeight",
-	L"MaxQuantity", L"InventoryQuantity", L"InventoryMaxQuantity", L"Location", L"LarzukSockets", L"CraftLevel" };
+	L"MaxQuantity", L"InventoryQuantity", L"InventoryMaxQuantity", L"Location", L"LarzukSockets", L"CraftLevel",
+	L"BuyPrice", L"Affordable", L"VendorName" };
 
 class Condition {
 protected:
@@ -336,6 +337,25 @@ public:
 	}
 };
 
+class VendorCondition : public Condition {
+	Variable m_Left;
+	std::unique_ptr<Expression> m_Expression;
+public:
+	VendorCondition(std::wstring_view value, ConditionType type) : Condition(value, type) {}
+	bool Evaluate(Unit* item) override;
+	void Initialize(uint32_t line, const utility::string_umap<std::wstring, int32_t>& variables) override {
+		m_Expression = Parser::Parse(m_Value.c_str(), &m_Left);
+		m_Expression->SetVariables(line, variables);
+	}
+	std::wstring ToString(Unit* item) const override {
+		return std::format(L"{} {}", CONDITIONS[static_cast<uint8_t>(m_Type)], m_Expression->ToString(item));
+	}
+	template<ConditionType type>
+	static std::unique_ptr<Condition> MakeInstance(std::wstring_view value) {
+		return std::make_unique<VendorCondition>(value, type);
+	}
+};
+
 // The same variable supplies the implicit left operand and explicit references
 // inside expressions, including comma lists and numeric comparisons.
 class PropertyCondition : public Condition {
@@ -491,6 +511,9 @@ public:
 			{ L"MaxQuantity", QuantityCondition::MakeStackCondition<ConditionType::MAXQUANTITY> },
 			{ L"InventoryQuantity", QuantityCondition::MakeStackCondition<ConditionType::INVENTORYQUANTITY> },
 			{ L"InventoryMaxQuantity", QuantityCondition::MakeStackCondition<ConditionType::INVENTORYMAXQUANTITY> },
+			{ L"BuyPrice", VendorCondition::MakeInstance<ConditionType::BUYPRICE> },
+			{ L"Affordable", VendorCondition::MakeInstance<ConditionType::AFFORDABLE> },
+			{ L"VendorName", VendorCondition::MakeInstance<ConditionType::VENDORNAME> },
 			{ L"Location", PropertyCondition::MakeInstance<ConditionType::LOCATION> },
 			{ L"LarzukSockets", PropertyCondition::MakeInstance<ConditionType::LARZUKSOCKETS> },
 			{ L"CraftLevel", PropertyCondition::MakeInstance<ConditionType::CRAFTLEVEL> },

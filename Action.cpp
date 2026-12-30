@@ -118,6 +118,15 @@ static std::wstring GetItemQuantity(ActionResult& action, Unit* pItem) {
 }
 
 static void ReplaceItemTokens(std::wstring& result, Unit* item) {
+	const bool price = result.find(L"{BuyPrice}") != result.npos;
+	const bool affordable = result.find(L"{Affordable}") != result.npos;
+	const bool vendor = result.find(L"{VendorName}") != result.npos;
+	if (price || affordable || vendor) {
+		const auto offer = GetVendorOffer(item, price || affordable);
+		if (vendor) replace(result, L"{VendorName}", offer.vendor < 0 ? L"-" : VendorsLookup.at(offer.vendor));
+		if (price) replace(result, L"{BuyPrice}", offer.buyPrice < 0 ? L"-" : std::to_wstring(offer.buyPrice));
+		if (affordable) replace(result, L"{Affordable}", offer.buyPrice < 0 ? L"-" : offer.affordable ? L"True" : L"False");
+	}
 	if (result.find(L"{Location}") != std::wstring::npos)
 		replace(result, L"{Location}", LocationsLookup.at(GetLocation(item)));
 	if (result.find(L"{LarzukSockets}") != std::wstring::npos) {

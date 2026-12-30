@@ -5,7 +5,7 @@ Der lokale Branch `test/filter-workflow` enthält eine Win32-Testversion. Die au
 ## Einrichtung in der Testkopie
 
 1. Spiel beenden, die bisherige `d2lootfilter.dll` der Testkopie sichern und dort gegen die Test-DLL austauschen. Die PDB gehört zur Fehlersuche und kann separat aufbewahrt werden.
-2. Die bestehende `item.filter` und `d2lootfilter.ini` behalten. Den Ordner `profiles` neben die von `Path` bezeichnete Filterdatei legen. Bei einem anderen Dateinamen die letzte Zeile in `farming.filter` und `properties.filter` entsprechend anpassen.
+2. Die bestehende `item.filter` und `d2lootfilter.ini` behalten. Den Ordner `profiles` neben die von `Path` bezeichnete Filterdatei legen. Bei einem anderen Dateinamen die letzte Zeile in `farming.filter`, `properties.filter` und `vendor.filter` entsprechend anpassen.
 3. Zum Zurückwechseln das Spiel beenden und die gesicherte DLL wiederherstellen. Der Standardfilter enthält keine neuen Anweisungen.
 
 ## Bedienung und kurzer Spieltest
@@ -98,6 +98,27 @@ Beide Level erlauben ganze Zahlen ab 0. Die bestehenden Bodenfunde werden sofort
 - **/debug** nennt die Regelnummern nach dem Einfügen aller Dateien. **/test 123** zeigt für eine vorhandene Regel am Gegenstand unter dem Mauszeiger auch die ursprüngliche Datei und Zeile.
 
 **Spieltest für Profile** — Mit Charakter A `/profile farming` eingeben, mit B `/profile default`. Nach einem Charakterwechsel und einem vollständigen Neustart mit `/profile` jeweils die Auswahl prüfen. Die Anzeigestufen beider Charaktere sollen unverändert bleiben.
+
+### Händlerfilter testen
+
+Mit `/profile vendor` das Beispielprofil aktivieren. Die Profilwahl gilt für den aktuellen Charakter. Zurück geht es mit `/profile default` oder dem vorherigen Profilnamen.
+
+1. Bei Akara einen Gegenstand im Angebot ansehen. Der Preis in eckigen Klammern sollte dem Kaufpreis im Spiel entsprechen. Grün bedeutet ausreichend Gold, Rot bedeutet zu wenig Gold. Der Tooltip nennt den Händler und zeigt `Affordable: True` oder `Affordable: False`.
+2. Mit dem Gold im Inventar und in der persönlichen Truhe vergleichen. Bei exakt passendem Betrag ist der Preis grün. Separates PlugY-Gemeinschaftsgold und freier Inventarplatz zählen bei diesem Vergleich nicht mit.
+3. Den Händler wechseln und bei Gheed auch das Glücksspiel prüfen. Nach einem Kauf sollte der Preiszusatz am eigenen Gegenstand verschwinden. Die übrigen Angebote sollen sich an den neuen Goldbestand anpassen.
+
+Die Bedingungen greifen nur bei erkannter Händlerware im unterstützten 1.13c-Client. Fehlt ein Wert, erscheint im entsprechenden Platzhalter `-`. Auch `Affordable False` setzt einen bekannten Kaufpreis voraus. `Price` behält seine bisherige Bedeutung als Verkaufswert.
+
+Dieses Beispiel markiert bezahlbare Angebote bis einschließlich 25.000 Gold bei zwei Händlern.
+
+```text
+Show
+    VendorName Akara, Drognan
+    BuyPrice <= 25000
+    Affordable True
+    SetName {Green}[{BuyPrice}] {Name}
+    SetDescription {Description}{Newline}{VendorName} | Affordable: {Affordable}
+```
 
 ### Location, LarzukSockets und CraftLevel testen
 

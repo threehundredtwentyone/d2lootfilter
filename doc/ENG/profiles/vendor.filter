@@ -1,0 +1,15 @@
+# Color one offer by the gold needed for a single purchase.
+Show
+    Location Vendor
+    BuyPrice >= 0
+    Affordable True
+    SetName {Name} {Green}[{BuyPrice}]
+    SetDescription {Description}{Newline}{VendorName} | Affordable: {Affordable}
+
+Show
+    Location Vendor
+    Affordable False
+    SetName {Name} {Red}[{BuyPrice}]
+    SetDescription {Description}{Newline}{VendorName} | Affordable: {Affordable}
+
+Include "../item.filter"
