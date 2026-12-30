@@ -9,6 +9,7 @@
 #include "Hooking.h"
 #include "Globals.h"
 #include <queue>
+#include <fstream>
 #include <charconv>
 
 // D2Win also draws non-item tooltips here. The candidate can be a small
@@ -93,6 +94,34 @@ static BOOL* InstallLabelToggle() {
 enum class LabelMode { Off, Filtered, All };
 static LabelMode labelMode = LabelMode::Off;
 static WPARAM pendingLabelKey = 0;
+
+// One selection per filter installation, independent of character key bindings
+// and filter profiles. Never rewrite a user's INI on a key press.
+static constexpr wchar_t labelStateFile[] = L"d2lootfilter.state";
+
+static LabelMode ReadLabelMode() {
+	std::ifstream file(labelStateFile, std::ios::binary);
+	char data[16]{};
+	file.read(data, sizeof(data));
+	if (!file.eof() || file.bad()) return LabelMode::Off;
+	const std::string_view value(data, static_cast<size_t>(file.gcount()));
+	if (value == "filtered") return LabelMode::Filtered;
+	if (value == "all") return LabelMode::All;
+	return LabelMode::Off;
+}
+
+static bool SaveLabelMode(LabelMode mode) {
+	// Replace only a complete file, on the same volume. PlugY may unload us
+	// at shutdown, so save at selection time and keep DllMain free of I/O.
+	wchar_t temp[MAX_PATH];
+	if (!GetTempFileNameW(L".", L"d2l", 0, temp)) return false;
+	std::ofstream file(temp, std::ios::binary);
+	file << (mode == LabelMode::Filtered ? "filtered" : mode == LabelMode::All ? "all" : "off");
+	file.close();
+	if (file && MoveFileExW(temp, labelStateFile, MOVEFILE_REPLACE_EXISTING)) return true;
+	DeleteFileW(temp);
+	return false;
+}
 
 static bool PanelOpen() {
 	return D2CLIENT_PanelLayout && *D2CLIENT_PanelLayout != 0;
@@ -376,11 +405,14 @@ void ItemFilter::Initialize() {
 }
 
 bool ItemFilter::LoadSettings(std::string_view profile) {
+	const bool wasEnabled = IsLoaded() && m_Config.m_Settings.altToggle;
 	if (!m_Config.LoadSettings(profile)) return false;
 	muteHiddenDrops = !m_Config.PlayHiddenDrops();
-	if (!m_Config.m_Settings.altToggle) {
+	if (!m_Config.m_Settings.altToggle || !D2CLIENT_ShowItems) {
 		pendingLabelKey = 0;
 		SetDisplay(LabelMode::Off, heldRevealKey);
+	} else if (!wasEnabled) {
+		SetDisplay(ReadLabelMode(), heldRevealKey);
 	}
 	return true;
 }
@@ -442,9 +474,12 @@ void __stdcall ItemFilter::DrawGameUI() {
 	if (!m_Config.attempted && IsTxtDataLoaded()) {
 		ItemFilter::ReloadFilter();
 	}
-	if (labelMode != LabelMode::Off) {
-		if (!IsTxtDataLoaded() && !PanelOpen()) SetDisplay(LabelMode::Off, 0);
-		else SyncGroundLabels();
+	if (!IsTxtDataLoaded()) {
+		// The client may clear its UI between games. Only key presses expire.
+		pendingLabelKey = 0;
+		heldRevealKey = 0;
+	} else if (labelMode != LabelMode::Off) {
+		SyncGroundLabels();
 	}
 	PollStackRules();
 	D2CLIENT_DrawGameUI();
@@ -1007,7 +1042,7 @@ LRESULT ItemFilter::WndProc(HWND hWnd, int msg, WPARAM wParam, LPARAM lParam) {
 	if (lostFocus || msg == WM_CANCELMODE) {
 		// Menus can cancel mouse capture without the game losing focus.
 		pendingLabelKey = 0;
-		SetDisplay(lostFocus ? LabelMode::Off : labelMode, 0);
+		SetDisplay(labelMode, 0);
 	}
 
 	const bool down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
@@ -1024,8 +1059,8 @@ LRESULT ItemFilter::WndProc(HWND hWnd, int msg, WPARAM wParam, LPARAM lParam) {
 		if (key != pendingLabelKey || rightAlt) pendingLabelKey = 0;
 		if (lParam & (1L << 30)) return D2WIN_WndProc(hWnd, msg, wParam, lParam);
 		if (wParam == VK_ESCAPE) {
-			// Escape closes a side panel before it acts as a world shortcut.
-			SetDisplay(PanelOpen() ? labelMode : LabelMode::Off, 0);
+			// Escape also opens Save and Exit. Keep the chosen mode.
+			SetDisplay(labelMode, 0);
 		} else if (labelKey) {
 			if (!rightAlt && IsTxtDataLoaded() && !D2CLIENT_LabelKeys.Blocked() && IsSingleKey(key, lParam))
 				pendingLabelKey = key;
@@ -1052,7 +1087,11 @@ LRESULT ItemFilter::WndProc(HWND hWnd, int msg, WPARAM wParam, LPARAM lParam) {
 				case LabelMode::All: mode = LabelMode::Off; break;
 				}
 			}
+			const bool changed = mode != labelMode;
 			SetDisplay(mode, heldRevealKey);
+			if (changed && !SaveLabelMode(mode)) {
+				ERROR_LOG(L"Cannot save d2lootfilter.state. Display mode changed for this session only.");
+			}
 			return result;
 		}
 	}

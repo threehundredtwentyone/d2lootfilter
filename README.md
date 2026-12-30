@@ -339,13 +339,18 @@ all ground labels and normal hover-only display. Both keys share one cycle.
 With only the inventory open, you can still change modes and see the selected
 labels on the left while inspecting items on the right.
 Labels pause for vendors, the stash and other panels, or if the client's
-inventory flag cannot be verified. Closing a panel with Escape or a click
-keeps the selected mode. Escape in the open world or switching to another
-application resets the display. AltGr and keyboard shortcuts do not advance
+inventory flag cannot be verified. AltGr and keyboard shortcuts do not advance
 the cycle. When no ground label is under the cursor, both toggle modes
 preserve the current world target so you can still see names on chests,
 doors and exits. A hovered loot label takes priority. Verify both item
 pickup and object interaction in game.
+
+The last selection (off, filtered or all) persists across games and restarts.
+All characters and profiles using the same settings directory share it.
+Only a deliberate toggle saves the selection to `d2lootfilter.state` beside
+`d2lootfilter.ini`. Escape, focus changes and temporary reveals leave it intact.
+A missing or invalid state starts in off mode. A failed save keeps the current
+selection in memory and leaves the previous file intact.
 
 To restore the game's usual hold behavior, set `AltToggle=0` under `[Setting]`
 and run `/reload`. Clients without the verified 1.13c layout retain that behavior.

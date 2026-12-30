@@ -14,7 +14,7 @@ Der lokale Branch `test/filter-workflow` enthält eine Win32-Testversion. Die au
 
 Unter **Esc → Optionen → Steuerung** die Aktion **Gegenstände anzeigen** (englisch **Show Items**) suchen. In einem der beiden Felder die gewünschte Tastaturtaste eintragen und die Änderungen übernehmen. Soll die linke Alt-Taste weiterhin funktionieren, ihre Belegung im anderen Feld stehen lassen. Die Änderung gilt direkt für den aktuellen Charakter. Ein Neustart oder `/reload` ist dafür nicht nötig.
 
-Die gewählte Taste kurz drücken und wieder loslassen. Beide Tasten schalten dieselbe Anzeige weiter.
+Die gewählte Taste kurz drücken und wieder loslassen. Beide Tasten schalten dieselbe Anzeige weiter. Ausgehend von „Aus“ ist die Reihenfolge wie folgt.
 
 | Tastendruck | Sichtbare Namen am Boden |
 |---|---|
@@ -24,9 +24,15 @@ Die gewählte Taste kurz drücken und wieder loslassen. Beide Tasten schalten di
 
 Danach beginnt der Durchlauf von vorn. Wenn du beide Felder leerst, ist der Umschalter unbelegt. Wenn du Ende als Umschalter verwendest, entfällt das temporäre Einblenden über dieselbe Taste. Die Umschaltung ändert weder Chat- noch Soundregeln. AltGr und Tastenkombinationen schalten nicht weiter.
 
+**Gespeicherte Anzeige** — Beim ersten Start ist die Daueranzeige aus. Danach merkt sich der Filter die zuletzt gewählte Stufe „Aus“, „Gefiltert“ oder „Alle“ für alle Charaktere und Profile im selben Filterordner. Die Stufe bleibt beim Spielwechsel, nach einem Neustart, bei Escape und bei Alt-Tab erhalten. Das kurzzeitige Einblenden mit Ende ändert die Auswahl nicht.
+
+Die Datei `d2lootfilter.state` entsteht beim Umschalten neben `d2lootfilter.ini`. Fehlt sie beim Start oder ist ihr Inhalt ungültig, beginnt die Anzeige bei „Aus“. Schlägt das Speichern fehl, gilt die neue Stufe im laufenden Spiel. Die vorherige Datei bleibt erhalten. `AltToggle=0` setzt die gespeicherte Stufe nur aus.
+
+**Spieltest für den Neustart** — „Gefiltert“ wählen und über „Speichern und Beenden“ ein neues Spiel starten. Die gefilterten Bodennamen sollen ohne Tastendruck erscheinen. Dann auf „Alle“ wechseln, Diablo II vollständig schließen und wieder starten. Nun sollen auch ausgeblendete Gegenstände sichtbar sein. Ein weiterer Tastendruck schaltet auf „Aus“. Auch diese Auswahl soll den nächsten Start überdauern.
+
 **Spieltest für die Belegung** — Zum Beispiel die Leertaste und Alt eintragen. Mit der Leertaste auf „Gefiltert“ und mit Alt auf „Alle“ wechseln. Dann Alt aus der Belegung entfernen und prüfen, dass nur noch die Leertaste umschaltet. Ein Leerzeichen im Chat soll die Stufe unverändert lassen.
 
-**Inventar und Händler** — Ist nur das Inventar geöffnet, bleiben links die Bodennamen gemäß der gewählten Alt-Stufe sichtbar. Rechts kannst du die Tooltips deiner Ausrüstung und der Gegenstände im Rucksack lesen. Mit der gewählten Taste kannst du die Stufe auch bei offenem Inventar wechseln. Beim Händler, an der Truhe und in anderen Seitenfenstern pausiert die Bodenanzeige. Das gilt auch, wenn der Filter das Inventar nicht sicher erkennt. Beim Schließen der Fenster bleibt die Auswahl erhalten, auch mit Escape. Escape in der freien Spielwelt und der Wechsel in ein anderes Programm setzen die Daueranzeige zurück.
+**Inventar und Händler** — Ist nur das Inventar geöffnet, bleiben links die Bodennamen gemäß der gewählten Alt-Stufe sichtbar. Rechts kannst du die Tooltips deiner Ausrüstung und der Gegenstände im Rucksack lesen. Mit der gewählten Taste kannst du die Stufe auch bei offenem Inventar wechseln. Beim Händler, an der Truhe und in anderen Seitenfenstern pausiert die Bodenanzeige. Das gilt auch, wenn der Filter das Inventar nicht sicher erkennt. Beim Schließen der Fenster bleibt die Auswahl erhalten, auch mit Escape.
 
 **Spieltest für Tooltips** — Lege einen sichtbaren und einen vom Filter ausgeblendeten Gegenstand auf den Boden. Öffne das Inventar und halte die Maus über einen Gegenstand im Rucksack. Schalte mit der gewählten Taste von „Aus“ über „Gefiltert“ und „Alle“ zurück zu „Aus“. Links sollten nacheinander ein Name, beide Namen und dann keine dauerhaften Namen erscheinen. Der Tooltip soll dabei sichtbar bleiben und beim Wechsel zu einem Ausrüstungsteil mitwechseln. Prüfe in beiden aktiven Stufen auch die Tooltips beim Händler und an der Truhe. Schließe die Fenster einmal mit Escape und einmal per Mausklick. Danach sollte die jeweils gewählte Stufe wieder sichtbar sein.
 

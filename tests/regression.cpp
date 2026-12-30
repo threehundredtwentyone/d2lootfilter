@@ -539,13 +539,14 @@ static void testAltCycle() {
     message(WM_SYSKEYDOWN, VK_TAB);
     message(WM_KILLFOCUS, 0);
     message(WM_SYSKEYUP);
-    expect(false, false);
-    tap();
-    tap();
+    expect(true, true);
     message(WM_KEYDOWN, VK_ESCAPE);
-    expect(false, false);
-    tap();
-    tap();
+    expect(true, true);
+    message(WM_SYSKEYDOWN);
+    *D2CLIENT_UIVar_Game = FALSE;
+    ItemFilter::DrawGameUI();
+    *D2CLIENT_UIVar_Game = TRUE;
+    message(WM_SYSKEYUP); // a key press cannot cross a game boundary
     expect(true, true);
     labels = FALSE; // a native UI reset is not a request to change modes
     expect(true, true);
@@ -556,6 +557,11 @@ static void testAltCycle() {
     std::ofstream("d2lootfilter.ini") << "[Setting]\nAltToggle=0\n";
     assert(ItemFilter::ReloadFilter());
     expect(false, false);
+    tap();
+    expect(false, false);
+    std::ofstream("d2lootfilter.ini") << "[Setting]\nAltToggle=1\n";
+    assert(ItemFilter::ReloadFilter());
+    expect(true, true); // disabling the toggle did not overwrite the saved selection
     tap();
     expect(false, false);
     D2CLIENT_ShowItems = nullptr;
@@ -704,6 +710,64 @@ static void testExampleFilter(ItemDataTbl& items, const char* extra) {
     items = {};
 }
 
+// run.cmd launches a fresh process for every step in an isolated directory.
+static void testLabelRestart(std::string_view step) {
+    constexpr auto state = "d2lootfilter.state";
+    if (step == "initial") std::filesystem::remove(state);
+    if (step == "invalid") std::ofstream(state) << "all-invalid";
+    const bool disabled = step == "disabled";
+    std::ofstream("d2lootfilter.ini") << "[Setting]\nAltToggle=" << !disabled << "\n";
+    std::ofstream("item.filter") << "Hide\n";
+    BOOL labels = FALSE;
+    D2CLIENT_ShowItems = &labels;
+    D2CLIENT_DrawGameUI = drawUI;
+    D2WIN_WndProc = forwardMessage;
+    D2CLIENT_GetPlayerUnit = noPlayer;
+    static UnitHashTable server[6]{};
+    static ItemData data{};
+    item.pItemData = &data;
+    server[static_cast<int>(UnitType::ITEM)].table[99] = &item;
+    D2CLIENT_ServerSideUnitHashTables = server;
+    D2CLIENT_ClientSideUnitHashTables = nullptr;
+    auto expect = [&](bool visible, bool all) {
+        ItemFilter::DrawGameUI();
+        assert(ItemFilter::IsLoaded() && bool(labels) == visible);
+        assert(bool(item.dwFlagEx & static_cast<uint32_t>(UnitFlagEx::NODRAW)) == !all);
+    };
+    auto key = [](int msg, WPARAM code) {
+        assert(ItemFilter::WndProc(nullptr, msg, code, 0) == 42);
+    };
+    const bool all = step == "all";
+    const bool visible = all || step == "filtered" || step == "locked";
+    expect(visible, all);
+    if (disabled || step == "off" || step == "invalid") return;
+    if (step == "initial") assert(!std::filesystem::exists(state));
+    HANDLE lock = INVALID_HANDLE_VALUE;
+    if (step == "locked") {
+        lock = CreateFileA(state, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        assert(lock != INVALID_HANDLE_VALUE);
+    }
+    key(WM_SYSKEYDOWN, VK_MENU);
+    key(WM_SYSKEYUP, VK_MENU);
+    expect(!all, visible && !all);
+    if (step == "locked") {
+        CloseHandle(lock);
+        assert(errors == 1 && lastError.find(L"d2lootfilter.state") != std::wstring::npos);
+        assert(ItemFilter::ReloadFilter());
+        expect(true, true); // even on reload the live selection must survive a failed save
+        return;
+    }
+    assert(!errors);
+    key(WM_KEYDOWN, VK_END);
+    key(WM_KEYDOWN, VK_ESCAPE);
+    key(WM_KILLFOCUS, 0);
+    *D2CLIENT_UIVar_Game = FALSE;
+    labels = FALSE;
+    ItemFilter::DrawGameUI();
+    *D2CLIENT_UIVar_Game = TRUE;
+    expect(!all, visible && !all);
+}
+
 int main(int argc, char** argv) {
     testShutdown();
     assert(GetDllOffset(0, 0x1000) == 0);
@@ -752,6 +816,10 @@ int main(int argc, char** argv) {
     D2COMMON_gpDataTables = &tables;
     static ItemDataTbl items{};
     D2COMMON_ItemDataTbl = &items;
+    if (argc == 3 && std::string_view(argv[1]) == "--label-restart") {
+        testLabelRestart(argv[2]);
+        return 0;
+    }
     std::ofstream("d2lootfilter.ini") << "[Setting]\nPath=./item.filter\n";
     std::ofstream("item.filter") << "Hide\n Stats @\nHide\n Typo 1\nShow\n Quantity\t17\n Mode 3\n";
     Configuration config;
