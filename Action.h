@@ -106,7 +106,6 @@ public:
 class SetStyleAction : public Action {
 public:
 	SetStyleAction(std::wstring_view value = {}) : Action(value, ActionType::SET_STYLE) {};
-	void Initialize(uint32_t line, const utility::string_umap<std::wstring, int32_t>& variables) override;
 	void SetResult(ActionResult& action, Unit* pItem) const override;
 
 	static std::unique_ptr<Action> MakeInstance(std::wstring_view value = {}) { return std::make_unique<SetStyleAction>(value); }
@@ -165,7 +164,7 @@ public:
 class PlayAlertAction : public Action {
 public:
 	PlayAlertAction(std::wstring_view value = {}) : Action(value, ActionType::PLAY_ALERT) {};
-	void Initialize(uint32_t, const utility::string_umap<std::wstring, int32_t>&) override { ERROR_LOG(std::wstring(L"PlayAlert is not implemented")); }
+	void Initialize(uint32_t, const utility::string_umap<std::wstring, int32_t>&) override { throw std::invalid_argument("PlayAlert is not implemented"); }
 	void SetResult(ActionResult& action, Unit* pItem) const override;
 
 	static std::unique_ptr<Action> MakeInstance(std::wstring_view value = {}) { return std::make_unique<PlayAlertAction>(value); }

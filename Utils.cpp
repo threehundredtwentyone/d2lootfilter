@@ -239,11 +239,16 @@ bool IsBeltPotion(uint32_t line) {
 // Resolve mod-specific row numbers once on filter load. Only inventory
 // queries follow this mapping. Code, Type, Quantity and MaxQuantity do not.
 void IndexInventoryItems() {
+    // Allocate before clearing the live index so a failed load keeps it intact.
+    const auto* table = D2COMMON_ItemDataTbl;
+    if (table && table->pItemsTxt && table->nItemsTxtRecordCount > 0) {
+        potions.reserve(table->nItemsTxtRecordCount);
+        potionLines.reserve(table->nItemsTxtRecordCount);
+    }
     portal = identify = TomePair{};
     potions.clear();
     potionLines.clear();
     watchBelt = false;
-    const auto* table = D2COMMON_ItemDataTbl;
     if (!table || !table->pItemsTxt || table->nItemsTxtRecordCount <= 0) return;
     potions.resize(table->nItemsTxtRecordCount);
     for (int i = 0; i < table->nItemsTxtRecordCount; ++i) {

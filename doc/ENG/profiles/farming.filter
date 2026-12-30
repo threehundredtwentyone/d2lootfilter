@@ -1,0 +1,7 @@
+# Show the item level of rare and unique drops, then run the normal filter.
+Show
+    Rarity Rare, Unique
+    SetName {Name} [ilvl {Item Level}]
+    Continue
+
+Include "../item.filter"

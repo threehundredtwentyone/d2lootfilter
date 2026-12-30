@@ -225,7 +225,7 @@ void Variable::SetVariables(uint32_t nLineNumber, const utility::string_umap<std
     if (auto search = variables.find(m_Variable); search != variables.end()) {
         SetValue(search->second);
     } else if (!m_Func && !m_Variable.empty()) {
-        ERROR_LOG(std::format(L"Rule {}: Uses an undefined variable \"{}\"", nLineNumber, m_Variable));
+        throw FilterError{ std::format(L"Unknown variable: {}", m_Variable) };
     }
 }
 

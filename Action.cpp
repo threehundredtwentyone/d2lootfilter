@@ -141,7 +141,10 @@ PaletteIndexAction::PaletteIndexAction(std::wstring_view value, ActionType type)
 		m_PaletteIndex = search->second;
 	}
 	else {
-		m_PaletteIndex = static_cast<uint8_t>(std::stoi(m_Value, nullptr, 16));
+		size_t end = 0;
+		const int color = std::stoi(m_Value, &end, 16);
+		if (end != m_Value.size() || color < 0 || color > 255) throw std::invalid_argument("Invalid palette index");
+		m_PaletteIndex = static_cast<uint8_t>(color);
 	}
 }
 
@@ -156,12 +159,6 @@ void ShowAction::SetResult(ActionResult& action, Unit* pItem) const {
 
 void ContinueAction::SetResult(ActionResult& action, Unit* pItem) const {
 	action.bContinue = true;
-}
-
-void SetStyleAction::Initialize(uint32_t line, const utility::string_umap<std::wstring, int32_t>&) {
-	if (!GlobalStyles.contains(m_Value)) {
-		ERROR_LOG(std::format(L"Rule {}: Unknown style '{}'", line, m_Value));
-	}
 }
 
 void SetStyleAction::SetResult(ActionResult& action, Unit* pItem) const {
@@ -230,6 +227,7 @@ void SetBorderColorAction::SetResult(ActionResult& action, Unit* pItem) const {
 
 ChatNotifyAction::ChatNotifyAction(std::wstring_view value) : Action(value, ActionType::CHAT_NOTIFY) {
 	m_Expression = Parser::Parse(m_Value.c_str());
+	m_Expression->SetVariables(0, {});
 }
 
 void ChatNotifyAction::SetResult(ActionResult& action, Unit* pItem) const {

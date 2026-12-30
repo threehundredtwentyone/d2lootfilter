@@ -1,204 +1,178 @@
 #include "Configuration.h"
-#include <filesystem>
-#include <fstream>
-#include <sstream>
-#include <cstdint>
-#include <format>
-#include <algorithm>
-#include <filesystem>
-#include "Utils.h"
-#include "mINI.h"
 #include "ItemFilter.h"
+#include "mINI.h"
+#include <charconv>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <set>
 
 namespace fs = std::filesystem;
-
 utility::string_umap<std::wstring, std::vector<std::unique_ptr<Action>>> GlobalStyles;
 std::map<uint32_t, Rule> GlobalRules;
 
-#define COMMENT_STR L"#"
-#define STYLE_STR L"Style"
-#define SHOW_STR L"Show"
-#define HIDE_STR L"Hide"
+namespace {
+constexpr char settingsFile[] = "d2lootfilter.ini";
 
-#define SETTINGS_FILE "d2lootfilter.ini"
-
-//todo wstring
-void Configuration::ReadSettings() {
-	mINI::INIFile file(SETTINGS_FILE);
-	mINI::INIStructure data;
-
-	file.read(data);
-
-	if (std::string& value = data["Setting"]["Path"]; !value.empty())
-		m_Settings.wPath = value;
-	if (std::string& value = data["Setting"]["FilterLevel"]; !value.empty())
-		m_Settings.nFilterLevel = std::stoi(value);
-	if (std::string& value = data["Setting"]["PingLevel"]; !value.empty())
-		m_Settings.nPingLevel = std::stoi(value);
+int ReadNumber(const std::string& value, const char* key) {
+	int number = 0;
+	auto end = value.data() + value.size();
+	auto parsed = std::from_chars(value.data(), end, number);
+	if (parsed.ec != std::errc{} || parsed.ptr != end || number < 0)
+		throw std::invalid_argument(std::string("Invalid ") + key);
+	return number;
 }
 
-void Configuration::SaveSettings() {
-	mINI::INIFile file(SETTINGS_FILE);
-	mINI::INIStructure data;
-	
-	data["Setting"]["Path"] = m_Settings.wPath;
-	data["Setting"]["FilterLevel"] = std::to_string(m_Settings.nFilterLevel);
-	data["Setting"]["PingLevel"] = std::to_string(m_Settings.nPingLevel);
-
-	file.write(data);
+Settings ReadSettings(std::string_view profile) {
+	Settings settings;
+	if (fs::exists(settingsFile)) {
+		mINI::INIStructure ini;
+		if (!fs::is_regular_file(settingsFile) || !mINI::INIFile(settingsFile).read(ini) || !ini.has("Setting"))
+			throw std::runtime_error("Cannot read [Setting]");
+		const auto& section = ini["Setting"];
+		if (section.has("Path")) settings.wPath = section.get("Path");
+		if (section.has("FilterLevel")) settings.nFilterLevel = ReadNumber(section.get("FilterLevel"), "FilterLevel");
+		if (section.has("PingLevel")) settings.nPingLevel = ReadNumber(section.get("PingLevel"), "PingLevel");
+		if (section.has("RevealKey")) settings.revealKey = ReadNumber(section.get("RevealKey"), "RevealKey");
+		if (settings.revealKey > 254) throw std::invalid_argument("Invalid RevealKey");
+		if (settings.wPath.empty()) throw std::invalid_argument("Empty Path");
+	}
+	if (!profile.empty()) settings.profile = profile;
+	if (settings.profile.size() > 64 ||
+		settings.profile.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != std::string::npos)
+		throw std::invalid_argument("Invalid profile name");
+	return settings;
 }
 
-void Configuration::LoadSettings() {
-	if (!ItemFilter::IsTxtDataLoaded()) {
-		return;
-	}
-	
-	ReadSettings();
-	if (!fs::exists(SETTINGS_FILE)) {
-		SaveSettings();
-	}
+using Variables = utility::string_umap<std::wstring, int32_t>;
+struct GameVariables {
+	Variables names, codes, runes, classNames, empty;
+	void Load();
+	void Initialize(Condition& condition, uint32_t line) const;
+};
 
-	auto t1 = std::chrono::high_resolution_clock::now();
+// One reader owns the entire candidate. Nothing it parses is visible to an
+// active rule until all files, expressions and forward references are valid.
+struct FilterReader {
+	GameVariables variables;
+	decltype(GlobalStyles) styles;
+	decltype(GlobalRules) rules;
+	std::unique_ptr<Expression> audio;
+	std::map<uint32_t, std::wstring> sources;
+	std::wstring location;
+	uint32_t expandedLine = 0;
+	std::vector<fs::path> chain;
+	struct Reference { std::wstring name, source; };
+	std::map<std::wstring, std::vector<Reference>> references;
 
-	GlobalRules.clear();
-	GlobalStyles.clear();
-	m_PlayHiddenDrops.reset();
+	void Read(const fs::path& path);
+	void ValidateStyles();
+};
 
-	uint32_t tokenLineNumber = 0;
-	uint32_t currentLineNumber = 0;
+void FilterReader::Read(const fs::path& path) {
+	const auto file = path.lexically_normal();
+	if (chain.size() >= 16) throw std::invalid_argument("Include nesting exceeds 16 files");
+	if (!fs::is_regular_file(file)) throw FilterError{ L"Missing file: " + file.wstring() };
+	for (const auto& parent : chain)
+		if (fs::equivalent(parent, file)) throw FilterError{ L"Include cycle: " + file.wstring() };
+	std::ifstream input(file, std::ios::binary);
+	if (!input) throw FilterError{ L"Cannot open " + file.wstring() };
+	chain.push_back(file);
 
-	// Create an empty item filter file if it doesn't exist
-	std::wfstream in(m_Settings.wPath, std::ios::in | std::ios::app);
-	std::wstring line;
-	std::vector<std::wstring> lines;
-
-	while (std::getline(in, line)) {
-		currentLineNumber++;
-		if (line.find(COMMENT_STR) != std::wstring::npos) {
-			line = line.erase(line.find(COMMENT_STR));
-		}
-		line = trim(line);
-		if (line.length() == 0) {
-			continue;
-		}
-		// Global directives must never become an implicit Hide rule.
-		const auto keyEnd = line.find_first_of(L" \t");
-		if (line.compare(0, keyEnd, L"PlayHiddenDrops") == 0) {
-			if (m_PlayHiddenDrops) {
-				ERROR_LOG(std::format(L"Line {}: duplicate PlayHiddenDrops ignored. The setting is global.", currentLineNumber));
-				continue;
+	Rule* rule = nullptr;
+	std::wstring style;
+	std::string raw;
+	uint32_t line = 0;
+	while (std::getline(input, raw)) {
+		location = std::format(L"{}:{}", file.wstring(), ++line);
+		if (++expandedLine > 200000) throw std::invalid_argument("Too many expanded lines");
+		if (line == 1 && raw.starts_with("\xEF\xBB\xBF")) raw.erase(0, 3);
+		if (raw.find('\0') != std::string::npos) throw std::invalid_argument("Unexpected NUL byte");
+		// Accept UTF-8 and older filters in the local Windows code page.
+		const auto cp = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, raw.c_str(), -1, nullptr, 0) ? CP_UTF8 : CP_ACP;
+		std::wstring text(raw.size() + 1, L'\0');
+		const int len = MultiByteToWideChar(cp, 0, raw.c_str(), -1, text.data(), static_cast<int>(text.size()));
+		if (!len) throw std::invalid_argument("Cannot decode filter text");
+		text.resize(len - 1);
+		const auto content = trim(std::wstring_view(text).substr(0, text.find(L'#')));
+		if (content.empty()) continue;
+		const size_t end = (std::min)(content.find_first_of(L" \t"), content.size());
+		const auto key = content.substr(0, end);
+		std::wstring value(trim(content.substr(end)));
+		if (key == L"Include") {
+			if (value.starts_with(L'"') && value.ends_with(L'"') && value.size() >= 2)
+				value = value.substr(1, value.size() - 2);
+			if (value.empty() || value.find(L'"') != std::wstring::npos || fs::path(value).has_root_path())
+				throw std::invalid_argument("Expected relative Include path");
+			rule = nullptr;
+			style.clear();
+			Read(file.parent_path() / value);
+		} else if (key == L"PlayHiddenDrops") {
+			if (audio) throw std::invalid_argument("Duplicate PlayHiddenDrops");
+			audio = Parser::ParsePingCondition(value.c_str());
+		} else if (key == L"Style") {
+			if (value.empty() || !styles.try_emplace(value).second)
+				throw std::invalid_argument("Missing or duplicate style name");
+			style = value;
+			rule = nullptr;
+		} else if (key == L"Show" || key == L"Hide") {
+			if (!value.empty()) throw std::invalid_argument("Unexpected text after Show/Hide");
+			style.clear();
+			rule = &rules.try_emplace(expandedLine, expandedLine).first->second;
+			sources.emplace(expandedLine, location);
+			rule->AddAction(key == L"Show" ? ShowAction::MakeInstance() : HideAction::MakeInstance());
+		} else {
+			if (!rule && style.empty()) throw std::invalid_argument("Expected Show, Hide, Style or Include");
+			if (rule) {
+				if (auto condition = ConditionFactory::MakeInstance(key, value)) {
+					variables.Initialize(*condition, line);
+					rule->AddCondition(std::move(condition));
+					continue;
+				}
 			}
-			try {
-				m_PlayHiddenDrops = Parser::ParsePingCondition(keyEnd == std::wstring::npos ? L"" : line.c_str() + keyEnd);
-			} catch (const std::logic_error&) {
-				ERROR_LOG(std::format(L"Line {}: expected PlayHiddenDrops True, False or \"Ping Level\" >= 4.", currentLineNumber));
-			}
-			continue;
+			auto action = ActionFactory::MakeInstance(key, value);
+			if (!action) throw FilterError{ std::format(L"Unknown directive: {}", key) };
+			if (action->GetType() == ActionType::CONTINUE && !value.empty())
+				throw std::invalid_argument("Unexpected text after Continue");
+			if (action->GetType() == ActionType::SET_STYLE)
+				references[style].push_back({value, location});
+			action->Initialize(line, variables.empty);
+			if (rule) rule->AddAction(std::move(action));
+			else styles.at(style).push_back(std::move(action));
 		}
-		if (line.compare(0, 5, STYLE_STR) == 0
-			|| line.compare(0, 4, SHOW_STR) == 0
-			|| line.compare(0, 4, HIDE_STR) == 0) {
-			HandleToken(tokenLineNumber, lines);
-			tokenLineNumber = currentLineNumber;
-		}
-		if (!tokenLineNumber) {
-			ERROR_LOG(std::format(L"Line {}: unknown filter directive {}.", currentLineNumber, line));
-			continue;
-		}
-		lines.push_back(line);
 	}
-	HandleToken(tokenLineNumber, lines);
-
-	InitalizeConditionVariables();
-	m_Loaded = true;
-
-	auto t2 = std::chrono::high_resolution_clock::now();
-	auto ms_int = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1);
-	DEBUG_LOG(std::format(L"Rules parsed in {}ms\n", ms_int.count()));
+	if (!input.eof() || input.bad()) throw std::runtime_error("Filter read failed");
+	chain.pop_back();
 }
 
-static void ReportParseError(uint32_t line, const std::logic_error& error) {
-	std::string message = error.what();
-	ERROR_LOG(std::format(L"Rule {} skipped: {}", line, std::wstring(message.begin(), message.end())));
-}
-
-void Configuration::HandleToken(uint32_t lineNumber, std::vector<std::wstring>& lines) {
-	if (lines.empty())
-		return;
-	std::wstring line = lines[0]; lines.erase(lines.begin());
-	try {
-		if (line.compare(0, 5, STYLE_STR) == 0) {
-			std::wstring style = line.substr(5);
-			style = trim(style);
-			GlobalStyles[style] = ParseActions(lines);
+void FilterReader::ValidateStyles() {
+	std::set<std::wstring> visiting, checked;
+	auto visit = [&](auto& self, const std::wstring& name) -> void {
+		if (checked.contains(name)) return;
+		if (visiting.size() >= 32 || !visiting.insert(name).second)
+			throw std::invalid_argument("Recursive or excessively nested SetStyle");
+		for (const auto& ref : references[name]) {
+			location = ref.source;
+			if (!styles.contains(ref.name))
+				throw FilterError{ L"Unknown style: " + ref.name };
+			self(self, ref.name);
 		}
-		else {
-			if (auto [rule, result] = GlobalRules.try_emplace(lineNumber, ParseRule(lineNumber, lines)); result) {
-				rule->second.AddAction(line.compare(0, 4, SHOW_STR) == 0 ? ShowAction::MakeInstance() : HideAction::MakeInstance());
-			}
-		}
-	} catch (const std::logic_error& error) {
-		ReportParseError(lineNumber, error);
-		lines.clear();
-		return;
-	}
-	if (!lines.empty()) GlobalRules.erase(lineNumber);
-	for (const auto& line : lines) {
-		ERROR_LOG(std::format(L"Rule {}: Error parsing {}.", lineNumber, line));
-	}
-	lines.clear();
+		visiting.erase(name);
+		checked.insert(name);
+	};
+	visit(visit, L"");
+	for (const auto& [name, actions] : styles) visit(visit, name);
 }
 
-std::vector<std::unique_ptr<Action>> Configuration::ParseStyle(std::vector<std::wstring>& lines) {
-	return ParseActions(lines);
-}
+void GameVariables::Load() {
+	DataTables* sgptDataTables = D2COMMON_gpDataTables ? *D2COMMON_gpDataTables : nullptr;
 
-Rule Configuration::ParseRule(uint32_t lineNumber, std::vector<std::wstring>& lines) {
-	Rule rule{ lineNumber };
-	rule.AddConditions(ParseConditions(lines));
-	rule.AddActions(ParseActions(lines));
-	return rule;
-}
-
-std::vector<std::unique_ptr<Condition>> Configuration::ParseConditions(std::vector<std::wstring>& lines) {
-	std::vector<std::unique_ptr<Condition>> items;
-	lines.erase(std::remove_if(lines.begin(), lines.end(), [&items](std::wstring_view line) {
-		size_t pos = (std::min)(line.find_first_of(L" \t"), line.length());
-		if (auto condition = ConditionFactory::MakeInstance(line.substr(0, pos), trim(line.substr(pos)))) {
-			items.push_back(std::move(condition));
-			return true;
-		}
-		return false;
-		}), lines.end());
-	return items;
-}
-
-std::vector<std::unique_ptr<Action>> Configuration::ParseActions(std::vector<std::wstring>& lines) {
-	std::vector<std::unique_ptr<Action>> items;
-	lines.erase(std::remove_if(lines.begin(), lines.end(), [&items](std::wstring_view line) {
-		size_t pos = (std::min)(line.find_first_of(L" \t"), line.length());
-		if (auto action = ActionFactory::MakeInstance(line.substr(0, pos), trim(line.substr(pos)))) {
-			items.push_back(std::move(action));
-			return true;
-		}
-		return false;
-		}), lines.end());
-	return items;
-}
-
-//init any constants used in rules i.e. item names/skill names
-void Configuration::InitalizeConditionVariables() {
-	IndexInventoryItems();
-	static utility::string_umap<std::wstring, int32_t> names;
-	static utility::string_umap<std::wstring, int32_t> codes;
-	static utility::string_umap<std::wstring, int32_t> runes;
-
-	DataTables* sgptDataTables = *D2COMMON_gpDataTables;
-
-	if (names.empty()) {
+	if (D2COMMON_ItemDataTbl && D2COMMON_ItemDataTbl->pItemsTxt) {
 		for (int i = 0; i < D2COMMON_ItemDataTbl->nItemsTxtRecordCount; i++) {
 			ItemsTxt* pItemTxt = &D2COMMON_ItemDataTbl->pItemsTxt[i];
-			std::wstring wNameStr = D2LANG_GetStringFromTblIndex(pItemTxt->wNameStr);
+			const auto* name = D2LANG_GetStringFromTblIndex(pItemTxt->wNameStr);
+			if (!name) throw std::runtime_error("Missing item name in game tables");
+			std::wstring wNameStr(name);
 			auto [it, result] = names.try_emplace(wNameStr, pItemTxt->dwCode);
 			// Mapping duplicated names to an empty code
 			if (!result && it->second != pItemTxt->dwCode) {
@@ -219,8 +193,7 @@ void Configuration::InitalizeConditionVariables() {
 		}
 	}
 
-	static utility::string_umap<std::wstring, int32_t> classNames;
-	if (classNames.empty()) {
+	if (sgptDataTables && sgptDataTables->pCharStatsTxt) {
 		for (int i = 0; i < sgptDataTables->nCharStatsTxtRecordCount; i++) {
 			CharStatsTxt* pCharStats = &sgptDataTables->pCharStatsTxt[i];
 			std::wstring className = std::wstring(pCharStats->wszClassName);
@@ -228,46 +201,83 @@ void Configuration::InitalizeConditionVariables() {
 			classNames[className] = i;
 		}
 	}
-
-	const utility::string_umap<std::wstring, int32_t> empty;
-	for (auto it = GlobalStyles.begin(); it != GlobalStyles.end();) {
-		try {
-			for (auto& action : it->second) action->Initialize(0, empty);
-			++it;
-		} catch (const std::logic_error& error) {
-			ERROR_LOG(std::format(L"Invalid style: {}", it->first));
-			ReportParseError(0, error);
-			it = GlobalStyles.erase(it);
-		}
-	}
-	for (auto it = GlobalRules.begin(); it != GlobalRules.end();) {
-		const auto line = it->first;
-		try {
-			for (auto& condition : it->second.GetConditions()) {
-				const auto* variables = &empty;
-				switch (condition->GetType()) {
-				case ConditionType::TYPE: variables = &names; break;
-				case ConditionType::CODE: variables = &codes; break;
-				case ConditionType::RUNE: variables = &runes; break;
-				case ConditionType::PLAYERCLASS: variables = &classNames; break;
-				case ConditionType::CLASS: variables = &ItemTypes; break;
-				case ConditionType::RARITY: variables = &Rarities; break;
-				case ConditionType::QUALITY: variables = &Qualities; break;
-				case ConditionType::AREA_LEVEL: throw std::invalid_argument("AreaLevel is not implemented");
-				default: break;
-				}
-				condition->Initialize(line, *variables);
-			}
-			for (auto& action : it->second.GetActions()) action->Initialize(line, empty);
-			++it;
-		} catch (const std::logic_error& error) {
-			ReportParseError(line, error);
-			it = GlobalRules.erase(it);
-		}
-	}
 }
 
-#undef COMMENT_STR
-#undef STYLE_STR
-#undef SHOW_STR
-#undef HIDE_STR
+void GameVariables::Initialize(Condition& condition, uint32_t line) const {
+	const auto* variables = &empty;
+	switch (condition.GetType()) {
+	case ConditionType::TYPE: variables = &names; break;
+	case ConditionType::CODE: variables = &codes; break;
+	case ConditionType::RUNE: variables = &runes; break;
+	case ConditionType::PLAYERCLASS: variables = &classNames; break;
+	case ConditionType::CLASS: variables = &ItemTypes; break;
+	case ConditionType::RARITY: variables = &Rarities; break;
+	case ConditionType::QUALITY: variables = &Qualities; break;
+	case ConditionType::AREA_LEVEL: throw std::invalid_argument("AreaLevel is not implemented");
+	default: break;
+	}
+	condition.Initialize(line, *variables);
+}
+
+} // namespace
+
+bool Configuration::SaveSettings() try {
+	mINI::INIFile file(settingsFile);
+	mINI::INIStructure data;
+	if (fs::exists(settingsFile)) {
+		if (!fs::is_regular_file(settingsFile) || !file.read(data) || !data.has("Setting"))
+			throw std::runtime_error("Unreadable settings");
+	} else {
+		data["Setting"]["Path"] = m_Settings.wPath;
+	}
+	data["Setting"]["FilterLevel"] = std::to_string(m_Settings.nFilterLevel);
+	data["Setting"]["PingLevel"] = std::to_string(m_Settings.nPingLevel);
+	if (!file.write(data)) throw std::runtime_error("Write failed");
+	return true;
+} catch (const std::exception&) {
+	ERROR_LOG(std::wstring(L"Cannot save d2lootfilter.ini"));
+	return false;
+}
+
+std::wstring Configuration::Source(uint32_t id) const {
+	auto it = sources.find(id);
+	return it == sources.end() ? L"" : it->second;
+}
+
+bool Configuration::LoadSettings(std::string_view profile) {
+	if (!ItemFilter::IsTxtDataLoaded()) return false;
+	attempted = true;
+	FilterReader reader;
+	reader.location = L"d2lootfilter.ini";
+	auto reject = [&](std::wstring_view reason) {
+		ERROR_LOG(std::format(L"{}: {}. {}", reader.location, reason,
+			m_Loaded ? L"Previous filter kept." : L"Filter inactive. Fix and /reload."));
+		return false;
+	};
+	try {
+		auto next = ReadSettings(profile.empty() ? std::string_view(m_Settings.profile) : profile);
+		fs::path path(next.wPath);
+		if (next.profile != "default") path = path.parent_path() / "profiles" / (next.profile + ".filter");
+		reader.location = path.wstring();
+		reader.variables.Load();
+		reader.Read(path);
+		if (reader.rules.empty()) throw std::invalid_argument("No Show or Hide rules");
+		reader.ValidateStyles();
+
+		IndexInventoryItems();
+		GlobalRules.swap(reader.rules);
+		GlobalStyles.swap(reader.styles);
+		sources.swap(reader.sources);
+		m_PlayHiddenDrops.swap(reader.audio);
+		m_Settings = std::move(next);
+		m_Loaded = true;
+	} catch (const FilterError& error) {
+		return reject(error.message);
+	} catch (const std::exception& error) {
+		const std::string message(error.what());
+		return reject(std::wstring(message.begin(), message.end()));
+	}
+	std::error_code ec;
+	if (!fs::exists(settingsFile, ec) && !ec) SaveSettings();
+	return true;
+}

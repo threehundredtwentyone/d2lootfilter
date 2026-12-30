@@ -22,13 +22,12 @@ public:
 
 	static void Initialize();
 
-	static void ReloadFilter();
+	static bool ReloadFilter(std::string_view profile = {});
 	static void RunRules(Unit* pItem, const StackTotals* inventory = nullptr);
 	static void RefreshStackRules();
 
 	static bool IsLoaded() { return m_Config.IsLoaded(); }
-	static void LoadSettings();
-	static void SaveSettings() { m_Config.SaveSettings(); }
+	static bool LoadSettings(std::string_view profile = {});
 
 	static int32_t& FilterLevel() { return m_Config.m_Settings.nFilterLevel; }
 	static int32_t& PingLevel() { return m_Config.m_Settings.nPingLevel; }

@@ -25,7 +25,7 @@ After `/reload`, compare the same kind of hidden drop at `/pl 3` and `/pl 4`. At
 | `"Ping Level" = 4` | Only at level 4 |
 | `"Ping Level" < 4` | Below level 4 |
 
-Use one comparison with a whole number. Supported operators are `=`, `==`, `!=`, `<`, `<=`, `>` and `>=`. The first valid setting wins. The filter reports malformed or duplicate entries and falls back to normal sounds if no valid entry remains.
+Use one comparison with a whole number. Supported operators are `=`, `==`, `!=`, `<`, `<=`, `>` and `>=`. Use one setting across the profile and all its includes. A malformed or duplicate setting rejects the reload and preserves the previous audio setting. If the first load fails, normal game sounds remain enabled.
 
 ## Check what you hear
 

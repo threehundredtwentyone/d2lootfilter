@@ -18,6 +18,7 @@ This fork can update ground loot as your backpack, tomes and belt fill up. On **
     * [Stats](#Stats)
 * [Actions](#Actions)
 * [Styles](#Styles)
+* [Reloading, profiles and includes](#reloading-profiles-and-includes)
 * [Settings](#Settings)
     * [Hidden drop sounds](#hidden-drop-sounds)
 * [In Game Commands](#In-Game-Commands)
@@ -315,14 +316,58 @@ Show
 
 will apply all of the `Tier 1 Items` styles to the items.
 
+### Reloading, profiles and includes
+
+Use `/reload` or **Ctrl+R** to reload the current profile. A successful reload
+updates existing drops without repeating chat alerts. The filter checks settings,
+rules, styles, expressions and all included files before changing the active
+configuration. A missing file, an unknown variable, a duplicate style or a
+malformed rule rejects the whole change. The previous profile remains active.
+If the initial load fails, the game shows unfiltered loot. Correct the first
+reported error and run `/reload` again. The game reports errors on screen and
+logs them to `d2lootfilter-errors.log` if the directory is writable.
+
+Hold **End** to reveal hidden drops temporarily. Use **Alt+End** for all ground
+labels with the default game bindings. Release End or switch away from the game
+to restore filtering. This display override leaves debug mode, chat and drop
+sound rules alone. Set `RevealKey` in the INI to change the key.
+
+A profile is a separate filter file in a `profiles` directory beside the file
+specified by `Path`. Copy [farming.filter](doc/ENG/profiles/farming.filter) into
+that directory and enter `/profile farming`. The example adds an item level
+to rare and unique names before applying the regular filter. Adapt the include
+if your base file has a different name. Profile names allow 1–64 ASCII letters,
+digits, underscores or hyphens. The choice lasts until you switch profiles or
+restart the game. `/profile default` restores the file specified by `Path`.
+
+```text
+Show
+    Rarity Rare, Unique
+    SetName {Name} [ilvl {Item Level}]
+    Continue
+
+Include "../item.filter"
+```
+
+- Place `Include` between complete blocks. Paths are relative to the file
+  containing the directive. Double quotes are optional. Included rules run
+  in place, so an earlier matching rule without `Continue` still stops evaluation.
+- Styles are shared across files. Each name and the global `PlayHiddenDrops`
+  setting may be defined once. Include cycles and recursive styles are errors.
+  The reader accepts up to 16 nested files including the root and 200,000 total lines.
+- With includes, `/debug` shows rule numbers in expanded file order.
+  `/test <number>` reports the source file and its original line for that rule.
+  Without includes, rule numbers remain the physical line numbers.
+
 ### Settings
 
-The first time you join a game with the plugin loaded it should create a `d2lootfilter.ini` settings file in your Diablo II directory. These are the following settings that can be changed.
+On the first successful load the plugin creates `d2lootfilter.ini` if needed. Edit these values in its `[Setting]` section.
 
 | Setting | Description |
 |-|-|
 | Path | Path to your filter file. Default: `./item.filter` |
-| FilterLevel | Used to dynamically change how strict your filter while playing. (Currently unused, still a planned feature) Default: `6` |
+| RevealKey | Decimal Windows virtual-key code. Defaults to `35` (End). Use `0` to disable. |
+| FilterLevel | Value for rules using `"Filter Level"`. Defaults to `6`. |
 | PingLevel | Used to dynamically change how strict drop notification are while playing. Default: `6` |
 
 
@@ -345,7 +390,9 @@ The filter has a few in-game commands for changing settings.
 
 | Command | Description |
 |-|-|
-| `/reload` | Reloads your filter. |
+| `/reload` | Validates and reloads the active profile. |
+| `/profile` | Shows the active profile. |
+| `/profile <name>` | Loads a profile or returns to the base filter with `/profile default`. |
 | `/mutedrops` | Toggles muting hidden drops until the next `/reload`, `/pl`, `/pinglevel` or restart. Reports the number muted. 1.13c only. |
 | `/stackcheck` | Reports inventory updates and ground key, scroll or potion visibility. See [Live inventory filters](#live-inventory-filters). |
 | `/debug` | Toggles debugging. |

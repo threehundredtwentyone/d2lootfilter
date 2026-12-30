@@ -8,35 +8,33 @@
 extern utility::string_umap<std::wstring, std::vector<std::unique_ptr<Action>>> GlobalStyles;
 extern std::map<uint32_t, Rule> GlobalRules;
 
+struct FilterError { std::wstring message; };
+
 struct Settings {
-	std::string wPath;
-	int32_t nFilterLevel;
-	int32_t nPingLevel;
+	std::string wPath = "./item.filter";
+	int32_t nFilterLevel = 6;
+	int32_t nPingLevel = 6;
+	int32_t revealKey = VK_END;
+	std::string profile = "default";
 };
 
 class Configuration {
-private:
 	Settings m_Settings;
 	std::unique_ptr<Expression> m_PlayHiddenDrops;
+	std::map<uint32_t, std::wstring> sources;
 	bool m_Loaded = false;
-
-	void HandleToken(uint32_t lineNumber, std::vector<std::wstring>& lines);
-	std::vector<std::unique_ptr<Action>> ParseStyle(std::vector<std::wstring>& lines);
-	Rule ParseRule(uint32_t lineNumber, std::vector<std::wstring>& lines);
-	std::vector<std::unique_ptr<Condition>> ParseConditions(std::vector<std::wstring>& lines);
-	std::vector<std::unique_ptr<Action>> ParseActions(std::vector<std::wstring>& lines);
-	void ReadSettings();
-	void InitalizeConditionVariables();
+	bool attempted = false;
 public:
 	friend class ItemFilter;
 
-	Configuration() : m_Settings{ "./item.filter", 6, 6 } {}
 	// Settings are persisted by the commands that change them. Avoid file
 	// I/O and allocations from static destructors under the loader lock.
 	~Configuration() = default;
 
-	void SaveSettings();
-	void LoadSettings();
+	bool SaveSettings();
+	bool LoadSettings(std::string_view profile = {});
+	std::wstring Source(uint32_t id) const;
+	const std::string& Profile() const { return m_Settings.profile; }
 	bool IsLoaded() { return m_Loaded; }
 	// Preserve the game's normal audio unless the filter explicitly opts out.
 	bool PlayHiddenDrops() const { return !m_PlayHiddenDrops || m_PlayHiddenDrops->Evaluate(nullptr) != 0; }

@@ -8,7 +8,7 @@
 static Unit item{};
 static Unit* live = &item;
 static int draws, palette, errors;
-static std::wstring lastStatus;
+static std::wstring lastStatus, lastError;
 static void __stdcall draw(uint32_t, uint32_t, uint32_t, uint32_t, uint8_t color, DrawMode) {
     ++draws;
     palette = color;
@@ -58,6 +58,7 @@ static void __stdcall report(const wchar_t* text, TextColor color) {
         lastStatus = text;
         return;
     }
+    lastError = text;
     ++errors;
     std::wcout << text << std::endl;
 }
@@ -227,15 +228,14 @@ static void testDropSounds() {
     quantity = 1;
     int beforeErrors = errors;
     std::ofstream("item.filter") << "PlayHiddenDrops False\nPlayHiddenDrops True\nHide\n";
-    ItemFilter::LoadSettings();
-    checkSound(false);
-    loadSound("PlayHiddenDrops \"Item Level\" > 0");
+    assert(!ItemFilter::LoadSettings());
     checkSound(true);
-    loadSound("PlayHiddenDrops \"Ping Level\" >");
-    checkSound(true);
-    loadSound("PlayHiddenDrops");
-    checkSound(true);
-    loadSound("PlayHiddenDrop True"); // A typo before the first block must not hide everything.
+    for (auto bad : {"PlayHiddenDrops \"Item Level\" > 0", "PlayHiddenDrops \"Ping Level\" >",
+                     "PlayHiddenDrops", "PlayHiddenDrop True"}) {
+        std::ofstream("item.filter") << bad << "\nHide\n";
+        assert(!ItemFilter::LoadSettings() && GlobalRules.contains(5));
+        checkSound(true);
+    }
     quantity = 10;
     checkSound(true);
     assert(errors == beforeErrors + 5);
@@ -245,6 +245,139 @@ static void testDropSounds() {
     ItemFilter::HandlePacket(packet, soundPacket);
     assert(played == beforeRestore + 1);
     std::wcout << L"Drop audio, toggle, debug and hook restoration passed" << std::endl;
+}
+
+static LRESULT __stdcall forwardMessage(HWND, int, WPARAM, LPARAM) { return 42; }
+
+static void testWorkflow() {
+    namespace fs = std::filesystem;
+    fs::create_directories("profiles/parts");
+    std::ofstream("d2lootfilter.ini") << "[Setting]\nPath=item.filter\nPingLevel=3\nFilterLevel=2\n";
+    std::ofstream("item.filter") << "Hide\n ChatNotify True\n";
+    item.eItemAnimMode = ItemAnimationMode::GROUND;
+    D2WIN_WndProc = forwardMessage;
+    const auto hidden = static_cast<uint32_t>(UnitFlagEx::NODRAW);
+    auto message = [](int msg, WPARAM key = VK_END, LPARAM flags = 0) {
+        assert(ItemFilter::WndProc(nullptr, msg, key, flags) == 42);
+    };
+    assert(ItemFilter::ReloadFilter() && (item.dwFlagEx & hidden));
+    message(WM_KEYDOWN);
+    message(WM_KEYDOWN, VK_END, 1L << 30);
+    assert(!(item.dwFlagEx & hidden) && !ItemFilter::IsFilterDebug());
+    assert(ITEM_ACTIONS.at(99).bHide);
+    ItemFilter::RunRules(&item);
+    assert(!(item.dwFlagEx & hidden));
+    message(WM_KEYUP);
+    assert(item.dwFlagEx & hidden);
+    message(WM_SYSKEYDOWN);
+    message(WM_ACTIVATEAPP, FALSE);
+    assert(item.dwFlagEx & hidden);
+    message(WM_KEYDOWN);
+    message(WM_KILLFOCUS);
+    assert(item.dwFlagEx & hidden);
+    std::wcout << L"Temporary reveal, key repeat and focus loss passed" << std::endl;
+
+    auto command = [](std::string value) { assert(!ItemFilter::CallCommand(value.data())); };
+    command("/test abc");
+    assert(lastError.starts_with(L"Usage: /test"));
+    std::ofstream("profiles/farm.filter") <<
+        "Show\n SetName Base\n Continue\nInclude \"parts/first part.filter\"\nHide\n";
+    std::ofstream("profiles/parts/first part.filter") <<
+        "Show\n SetStyle Mark\nInclude style.filter\n";
+    std::ofstream("profiles/parts/style.filter") <<
+        "Style Mark\n SetName {Name} Farm\n";
+    command("/profile farm");
+    assert(!(item.dwFlagEx & hidden));
+    assert(GlobalRules.size() == 3 && GlobalStyles.size() == 1);
+    assert(ITEM_ACTIONS.at(99).wsItemName == L"Base Farm");
+    assert((ITEM_ACTIONS.at(99).vMatchedRules == std::vector<uint32_t>{1,5}));
+    command("/test 5");
+    assert(lastStatus.ends_with(L"first part.filter:1"));
+    command("/profile");
+    assert(lastStatus.starts_with(L"Profile: farm."));
+    auto* activeRule = &GlobalRules.at(5);
+    int before = errors;
+    for (auto bad : {"", "# empty", "Include missing.filter", "Include parts/../bad.filter", "Show typo",
+                     "Hide\n Stats @", "Show\n Code MissingCode", "Show\n SetStyle Missing",
+                     "Show\n SetBorderColor 0x100", "Style X\nStyle X\nHide",
+                     "Style A\n SetStyle B\nStyle B\n SetStyle A\nShow",
+                     "Show\nInclude parts/style.filter\n Continue", "Show\n ChatNotify Unknown"}) {
+        std::ofstream("profiles/bad.filter") << bad << "\n";
+        command("/profile bad");
+        ++before;
+        assert(errors == before && &GlobalRules.at(5) == activeRule);
+        assert(ITEM_ACTIONS.at(99).wsItemName == L"Base Farm" && !(item.dwFlagEx & hidden));
+    }
+    assert(!fs::exists("profiles/missing.filter"));
+    command("/profile ../item");
+    command("/profile absent");
+    assert(errors == before + 2 && !fs::exists("profiles/absent.filter"));
+    std::ofstream("profiles/parts/style.filter") << "Style Mark\n Typo\n";
+    command("/reload");
+    assert(lastError.find(L"style.filter:2") != std::wstring::npos);
+    assert(&GlobalRules.at(5) == activeRule);
+    std::ofstream("profiles/parts/style.filter") << "Style Mark\n SetName Changed\n";
+    std::ofstream("d2lootfilter.ini") << "[Setting]\nPingLevel=7\nFilterLevel=2x\n";
+    assert(!ItemFilter::ReloadFilter());
+    assert(ItemFilter::PingLevel() == 3 && ItemFilter::FilterLevel() == 2);
+    assert(ITEM_ACTIONS.at(99).wsItemName == L"Base Farm");
+    std::ofstream("d2lootfilter.ini") << "[Setting]\nPath=item.filter\nRevealKey=36\n";
+    command("/reload");
+    assert(ITEM_ACTIONS.at(99).wsItemName == L"Changed");
+    command("/filterlevel 8");
+    command("/fl nonsense");
+    assert(ItemFilter::FilterLevel() == 8);
+    command("/profile default");
+    assert(item.dwFlagEx & hidden);
+    message(WM_KEYDOWN);
+    assert(item.dwFlagEx & hidden);
+    message(WM_KEYDOWN, VK_HOME);
+    assert(!(item.dwFlagEx & hidden));
+    message(WM_KEYUP, VK_HOME);
+    assert(item.dwFlagEx & hidden);
+    command("/profile");
+    assert(lastStatus.starts_with(L"Profile: default."));
+    std::wcout << L"Nested includes, profile switch, settings and rollback passed" << std::endl;
+}
+
+// Load English names from the repository so the real filter is checked
+// against more than the small synthetic inventory used by the unit tests.
+static std::vector<std::wstring> englishNames;
+static wchar_t* __fastcall englishName(uint16_t i) { return englishNames.at(i).data(); }
+
+static void testExampleFilter(ItemDataTbl& items, const char* extra) {
+    std::ifstream types("../../doc/ENG/Types.md");
+    assert(types);
+    std::vector<ItemsTxt> rows;
+    std::string line;
+    while (std::getline(types, line)) {
+        const auto bar = line.rfind('|', line.size() - 2);
+        if (bar == std::string::npos || line.size() != bar + 6) continue;
+        auto& row = rows.emplace_back();
+        row.wNameStr = static_cast<uint16_t>(englishNames.size());
+        englishNames.emplace_back(line.begin() + (line.front() == '|'), line.begin() + bar);
+        memcpy(row.szCode, line.data() + bar + 1, 4);
+        if (row.szCode[0] == 'r' && isdigit(row.szCode[1]) && isdigit(row.szCode[2]))
+            row.wType[0] = ItemType::RUNE;
+    }
+    assert(rows.size() > 500);
+    items.nItemsTxtRecordCount = static_cast<int>(rows.size());
+    items.pItemsTxt = rows.data();
+    D2LANG_GetStringFromTblIndex = englishName;
+    std::ofstream("d2lootfilter.ini") << "[Setting]\nPath=../../doc/ENG/item.filter\n";
+    Configuration filter;
+    assert(filter.LoadSettings());
+    assert(GlobalRules.size() == 361 && GlobalStyles.size() == 11);
+    std::wcout << L"English item.filter passed (361 rules, 11 styles)" << std::endl;
+    assert(filter.LoadSettings("farming"));
+    assert(GlobalRules.size() == 362 && GlobalStyles.size() == 11);
+    std::wcout << L"Farming profile passed (362 rules, 11 styles)" << std::endl;
+    if (extra) {
+        std::ofstream("d2lootfilter.ini") << "[Setting]\nPath=" << extra << "\n";
+        assert(filter.LoadSettings("default"));
+        std::wcout << GlobalRules.size() << L" rules, " << GlobalStyles.size() << L" styles" << std::endl;
+    }
+    items = {};
 }
 
 int main(int argc, char** argv) {
@@ -298,7 +431,11 @@ int main(int argc, char** argv) {
     std::ofstream("d2lootfilter.ini") << "[Setting]\nPath=./item.filter\n";
     std::ofstream("item.filter") << "Hide\n Stats @\nHide\n Typo 1\nShow\n Quantity\t17\n Mode 3\n";
     Configuration config;
-    config.LoadSettings();
+    assert(!config.LoadSettings() && !config.IsLoaded() && GlobalRules.empty());
+    std::ofstream("item.filter") << "Hide\n Typo 1\n";
+    assert(!config.LoadSettings() && GlobalRules.empty());
+    std::ofstream("item.filter") << "\n\n\n\nShow\n Quantity\t17\n Mode 3\n";
+    assert(config.LoadSettings());
     assert(errors == 2 && GlobalRules.size() == 1 && GlobalRules.at(5).Evaluate(&item));
     item.eItemAnimMode = ItemAnimationMode::BODY;
     assert(!GlobalRules.at(5).Evaluate(&item));
@@ -702,10 +839,7 @@ int main(int argc, char** argv) {
     std::wcout << L"Belt columns, potion groups and live changes passed" << std::endl;
     std::wcout << L"Stack capacity and inventory tests passed" << std::endl;
     testDropSounds();
+    testWorkflow();
+    testExampleFilter(items, argc > 1 ? argv[1] : nullptr);
     std::wcout << L"Regression tests passed" << std::endl;
-    if (argc > 1) {
-        std::filesystem::copy_file(argv[1], "item.filter", std::filesystem::copy_options::overwrite_existing);
-        config.LoadSettings();
-        std::wcout << GlobalRules.size() << L" rules, " << GlobalStyles.size() << L" styles" << std::endl;
-    }
 }

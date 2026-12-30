@@ -9,6 +9,7 @@
 #include "Hooking.h"
 #include "Globals.h"
 #include <queue>
+#include <charconv>
 
 // D2Win also draws non-item tooltips here. The candidate can be a small
 // integer (0x0D in the 1.13c block tooltip) or an unrelated address.
@@ -19,6 +20,7 @@ static uint32_t stackChecks = 0;
 static uint32_t stackChanges = 0;
 static bool usesBackpack = false;
 static bool backpackDirty = false;
+static WPARAM heldRevealKey = 0;
 
 static bool IsDrop(const Unit* item) {
 	return item->eItemAnimMode == ItemAnimationMode::GROUND ||
@@ -86,7 +88,7 @@ static bool ApplyDropVisibility(Unit* item, const ActionResult& action) {
 	if (!IsDrop(item)) return false;
 	constexpr auto noDraw = static_cast<uint32_t>(UnitFlagEx::NODRAW);
 	constexpr auto inSight = static_cast<uint32_t>(UnitFlagEx::ISINLOS);
-	if (ShouldHideDrop(action)) {
+	if (!heldRevealKey && ShouldHideDrop(action)) {
 		item->dwFlagEx = (item->dwFlagEx | noDraw) & ~inSight;
 		return true;
 	}
@@ -239,27 +241,10 @@ void ItemFilter::Initialize() {
 	Instance = std::make_unique<MakeUniqueEnabler>();
 }
 
-void ItemFilter::LoadSettings() {
-	m_Config.LoadSettings();
+bool ItemFilter::LoadSettings(std::string_view profile) {
+	if (!m_Config.LoadSettings(profile)) return false;
 	muteHiddenDrops = !m_Config.PlayHiddenDrops();
-}
-
-void ItemFilter::ReloadFilter() {
-	LoadSettings();
-	INFO_LOG(std::format(L"Item Filter Loaded (PingLevel: {}, FilterLevel: {})", PingLevel(), FilterLevel()));
-	
-	ITEM_ACTIONS.clear();
-	trackedItems.clear();
-	previousBag.clear();
-	usesBackpack = backpackDirty = false;
-	for (uint8_t i = 0; i < 128; i++) {
-		Unit* pUnit = FindUnitFromTable(i, UnitType::ITEM);
-		while (pUnit) {
-			RunRules(pUnit);
-			DoChatAlert(pUnit);
-			pUnit = pUnit->pRoomNext;
-		}
-	}
+	return true;
 }
 
 void ItemFilter::RunRules(Unit* pItem, const StackTotals* inventory) {
@@ -316,7 +301,7 @@ static void PollStackRules() {
 }
 
 void __stdcall ItemFilter::DrawGameUI() {
-	if (!ItemFilter::IsLoaded()) {
+	if (!m_Config.attempted && IsTxtDataLoaded()) {
 		ItemFilter::ReloadFilter();
 	}
 	PollStackRules();
@@ -426,6 +411,36 @@ static void VisitLiveItems(Visitor visit) {
 			}
 		}
 	}
+}
+
+bool ItemFilter::ReloadFilter(std::string_view profile) {
+	if (!LoadSettings(profile)) return false;
+
+	ITEM_ACTIONS.clear();
+	trackedItems.clear();
+	previousBag.clear();
+	AUTOMAP_ITEMS = {};
+	usesBackpack = backpackDirty = false;
+	// Re-evaluate existing drops silently. Only fresh drops trigger alerts.
+	VisitLiveItems([](Unit* item) {
+		if (!trackedItems.contains(item)) RunRules(item);
+	});
+	const auto& name = m_Config.Profile();
+	INFO_LOG(std::format(L"Loaded {} ({} rules, PingLevel {}, FilterLevel {})",
+		std::wstring(name.begin(), name.end()), GlobalRules.size(), PingLevel(), FilterLevel()));
+	return true;
+}
+
+static void SetRevealKey(WPARAM key) {
+	if (heldRevealKey == key) return;
+	heldRevealKey = key;
+	if (!ItemFilter::IsTxtDataLoaded()) return;
+	// Hidden items may receive no drawing callbacks. Revisit live drops on
+	// both edges without rerolling rules, changing audio or emitting alerts.
+	VisitLiveItems([](Unit* item) {
+		if (IsDrop(item) && ItemFilter::HasActions(item))
+			ApplyDropVisibility(item, ITEM_ACTIONS.at(item->dwUnitId));
+	});
 }
 
 void ItemFilter::RefreshStackRules() {
@@ -685,44 +700,60 @@ BOOL __stdcall ItemFilter::CallCommand(char* sCmd) {
 		if (!shown) PrintGameString(L"No ground keys, scrolls or potions found", TextColor::WHITE);
 		return FALSE;
 	}
-	if (!strncmp(sCmd, CMD_RELOAD, strlen(CMD_RELOAD))) {
-		ItemFilter::ReloadFilter();
+	std::string_view cmd(sCmd);
+	const auto splitAt = cmd.find_first_of(" \t");
+	const auto command = cmd.substr(0, splitAt);
+	auto argument = splitAt == cmd.npos ? cmd.substr(cmd.size()) : cmd.substr(splitAt);
+	while (!argument.empty() && (argument.front() == ' ' || argument.front() == '\t')) argument.remove_prefix(1);
+	while (!argument.empty() && (argument.back() == ' ' || argument.back() == '\t')) argument.remove_suffix(1);
+	if (command == CMD_RELOAD) {
+		if (argument.empty()) ReloadFilter();
+		else { ERROR_LOG(std::wstring(L"Usage: /reload")); }
 		return FALSE;
 	}
-
-	if (!strncmp(sCmd, CMD_FILTERLEVEL, strlen(CMD_FILTERLEVEL))) {
-		ItemFilter::FilterLevel() = atoi(&sCmd[strlen(CMD_FILTERLEVEL)]);
-		ItemFilter::SaveSettings();
+	if (command == "/profile") {
+		if (argument.empty()) {
+			const auto& name = m_Config.Profile();
+			INFO_LOG(std::format(L"Profile: {}. Use /profile <name> or /profile default.",
+				IsLoaded() ? std::wstring(name.begin(), name.end()) : L"inactive"));
+		} else {
+			ReloadFilter(argument);
+		}
 		return FALSE;
 	}
-
-	if (!strncmp(sCmd, CMD_FILTERLEVEL2, strlen(CMD_FILTERLEVEL2))) {
-		ItemFilter::FilterLevel() = atoi(&sCmd[strlen(CMD_FILTERLEVEL2)]);
-		ItemFilter::SaveSettings();
-		return FALSE;
-	}
-
-	for (const char* command : { CMD_PINGLEVEL, CMD_PINGLEVEL2 }) {
-		if (!strncmp(sCmd, command, strlen(command))) {
-			PingLevel() = atoi(sCmd + strlen(command));
-			muteHiddenDrops = !m_Config.PlayHiddenDrops();
-			SaveSettings();
+	const bool ping = command == CMD_PINGLEVEL || command == CMD_PINGLEVEL2;
+	if (ping || command == CMD_FILTERLEVEL || command == CMD_FILTERLEVEL2) {
+		int level = 0;
+		const auto parsed = std::from_chars(argument.data(), argument.data() + argument.size(), level);
+		if (parsed.ec != std::errc{} || parsed.ptr != argument.data() + argument.size() || level < 0) {
+			ERROR_LOG(std::wstring(L"Expected a non-negative integer level."));
 			return FALSE;
 		}
+		auto& current = ping ? PingLevel() : FilterLevel();
+		const int previous = current;
+		current = level;
+		if (!m_Config.SaveSettings()) current = previous;
+		else if (ping) muteHiddenDrops = !m_Config.PlayHiddenDrops();
+		return FALSE;
 	}
 
-	if (!strncmp(sCmd, CMD_DEBUG, strlen(CMD_DEBUG))) {
+	if (command == CMD_DEBUG && argument.empty()) {
 		ItemFilter::ToggleDebug();
 		return FALSE;
 	}
 
-	if (!strncmp(sCmd, CMD_TEST, strlen(CMD_TEST))) {
-		uint32_t rule = atoi(&sCmd[strlen(CMD_TEST)]);
+	if (command == CMD_TEST) {
+		uint32_t rule = 0;
+		const auto parsed = std::from_chars(argument.data(), argument.data() + argument.size(), rule);
+		if (parsed.ec != std::errc{} || parsed.ptr != argument.data() + argument.size() || !rule) {
+			ERROR_LOG(std::wstring(L"Usage: /test <rule number>"));
+			return FALSE;
+		}
 		ItemFilter::DebugRule(rule);
 		return FALSE;
 	}
 
-	if (!strncmp(sCmd, CMD_CLIP, strlen(CMD_CLIP))) {
+	if (command == CMD_CLIP && argument.empty()) {
 		ItemFilter::Clip();
 		return FALSE;
 	}
@@ -763,6 +794,7 @@ void ItemFilter::DebugRule(uint32_t nLineNumber) {
 		ERROR_LOG(std::format(L"No item found under cursor."));
 		return;
 	}
+	INFO_LOG(m_Config.Source(nLineNumber));
 	for (auto& condition : rule->second.GetConditions()) {
 		TextColor color = condition->Evaluate(pUnit) ? TextColor::GREEN : TextColor::RED;
 		PrintGameString(condition->ToString(pUnit), color);
@@ -816,26 +848,27 @@ void ItemFilter::Clip() {
 
 LRESULT ItemFilter::WndProc(HWND hWnd, int msg, WPARAM wParam, LPARAM lParam) {
 	switch (msg) {
-		case WM_SYSKEYUP:
-		case WM_KEYUP: {
-			//Z debug
-			if (wParam == 0x5A
-				&& (GetKeyState(VK_LSHIFT) & 0x80) || (GetKeyState(VK_RSHIFT) & 0x80)
-				&& (GetKeyState(VK_LCONTROL) & 0x80) || (GetKeyState(VK_RCONTROL) & 0x80)) {
-				ItemFilter::ToggleDebug();
-			}
-			//R reload
-			if (wParam == 0x52
-				&& (GetKeyState(VK_LCONTROL) & 0x80) || (GetKeyState(VK_RCONTROL) & 0x80)) {
-				if (ItemFilter::IsTxtDataLoaded()) {
-					ItemFilter::ReloadFilter();
-				}
-			}
-			break;
+	case WM_SYSKEYDOWN:
+	case WM_KEYDOWN:
+		if (wParam && wParam == static_cast<WPARAM>(m_Config.m_Settings.revealKey)
+			&& !(lParam & (1L << 30)) && IsTxtDataLoaded()) SetRevealKey(wParam);
+		break;
+	case WM_KILLFOCUS:
+	case WM_CANCELMODE:
+		SetRevealKey(0);
+		break;
+	case WM_ACTIVATEAPP:
+	case WM_ACTIVATE:
+		if (LOWORD(wParam) == 0) SetRevealKey(0);
+		break;
+	case WM_SYSKEYUP:
+	case WM_KEYUP:
+		if (wParam == heldRevealKey) SetRevealKey(0);
+		if ((GetKeyState(VK_CONTROL) & 0x8000) && IsTxtDataLoaded()) {
+			if (wParam == 'Z' && (GetKeyState(VK_SHIFT) & 0x8000)) ToggleDebug();
+			if (wParam == 'R') ReloadFilter();
 		}
-		default: {
-			return D2WIN_WndProc(hWnd, msg, wParam, lParam);
-		}
+		break;
 	}
 	return D2WIN_WndProc(hWnd, msg, wParam, lParam);
 }
