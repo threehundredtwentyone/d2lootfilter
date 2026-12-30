@@ -305,6 +305,13 @@ static void testWorldHover(bool toggled) {
     worldTarget = nullptr;
 }
 
+static unsigned savePathQueries;
+static const char* testSavePath = "test saves\\";
+static void __fastcall getTestSavePath(char* path, uint32_t capacity) {
+    ++savePathQueries;
+    strcpy_s(path, capacity, testSavePath);
+}
+
 static void testLabelKeyLayout() {
     // A relocated client image with only the fields used for recognition.
     std::vector<BYTE> image(0x120000);
@@ -325,7 +332,21 @@ static void testLabelKeyLayout() {
     put(0x38F66, base + 0x119928);
     put(0x38F73, base + 0xD6858);
     memcpy(image.data() + 0xD6858, "%s%s.key", 9);
+    const BYTE resolve[] = {0xE8, 0xAF, 0x30, 0xFD, 0xFF, 0xA0};
+    memcpy(image.data() + 0x38EE4, resolve, sizeof(resolve));
+    put(0x38EEA, base + 0x119860);
+    image[0xBF98] = 0xFF;
+    image[0xBF99] = 0x25;
+    put(0xBF9A, base + 0xCEE38);
+    put(0xCEE38, reinterpret_cast<uintptr_t>(&getTestSavePath));
     const auto controls = D2LabelKeys::Read113c(base);
+    assert(controls.savePath == &getTestSavePath && controls.realm == reinterpret_cast<const char*>(base + 0x119860));
+    for (auto offset : {0x38EE4, 0x38EEA, 0xBF98, 0xBF9A}) {
+        image[offset] ^= 1;
+        auto unsupported = D2LabelKeys::Read113c(base);
+        assert(!unsupported.savePath && unsupported.character && unsupported.bindings);
+        image[offset] ^= 1;
+    }
     assert(controls.character == reinterpret_cast<const char*>(base + 0x119928));
     image[0x38F66] ^= 1;
     assert(!D2LabelKeys::Read113c(base).character);
@@ -1019,6 +1040,106 @@ static void testLevelRestart(bool first) {
     }
 }
 
+static void testSaveIdentity(std::string_view step) {
+    constexpr auto state = "d2lootfilter.state";
+    constexpr auto save = "test saves\\Kelly.d2s";
+    constexpr auto other = "\n[Other]\nDisplayMode=all\nProfile=default\nFilterLevel=1\nPingLevel=0\n";
+    std::filesystem::create_directories("test saves");
+    std::filesystem::create_directories("profiles");
+    std::ofstream("profiles/farm.filter") << "Show\n";
+    std::ofstream("d2lootfilter.ini") << "[Setting]\nFilterLevel=3\nPingLevel=4\n";
+    D2CLIENT_LabelKeys.character = "Kelly";
+    D2CLIENT_LabelKeys.realm = "";
+    D2CLIENT_LabelKeys.savePath = getTestSavePath;
+    D2CLIENT_GetPlayerUnit = getPlayer;
+    D2COMMON_UNITS_FreeUnit = freePlayer;
+    auto read = [](const char* path) {
+        std::ifstream file(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(file), {});
+    };
+    auto stamp = [](WORD day, WORD modifiedDay) {
+        SYSTEMTIME date{2026, 1, 0, day, 12, 0, 0, 123};
+        FILETIME created{}, modified{};
+        assert(SystemTimeToFileTime(&date, &created));
+        date.wDay = modifiedDay;
+        assert(SystemTimeToFileTime(&date, &modified));
+        HANDLE file = CreateFileA("test saves\\Kelly.d2s", FILE_WRITE_ATTRIBUTES, 0, nullptr,
+                                  OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        assert(file != INVALID_HANDLE_VALUE);
+        assert(SetFileTime(file, &created, nullptr, &modified));
+        CloseHandle(file);
+    };
+    auto enter = [&](bool reset) {
+        ItemFilter::UNITS_FreeUnit(&player);
+        const auto count = labelMessages.size();
+        for (int i = 0; i < 10; ++i) ItemFilter::DrawGameUI();
+        assert(labelMessages.size() == count + 1);
+        assert(labelMessages.back() == (reset ?
+            L"Profile: default | FilterLevel: 3 | PingLevel: 4 | DisplayMode: Off" :
+            L"Profile: farm | FilterLevel: 7 | PingLevel: 1 | DisplayMode: Filtered"));
+        const auto contents = read(state);
+        assert(contents.ends_with(other) && contents.find("[Kelly]") == contents.rfind("[Kelly]"));
+        assert(read(save) == "test fixture");
+        return contents;
+    };
+    if (step == "save-init") {
+        std::ofstream(state, std::ios::binary) <<
+            "[Kelly]\nDisplayMode=filtered\nProfile=farm\nFilterLevel=7\nPingLevel=1\n" << other;
+        std::ofstream(save, std::ios::binary) << "test fixture";
+        stamp(1, 2);
+        const auto contents = enter(false);
+        assert(contents.find("D2SCreatedUtc=2026-01-01T12:00:00.1230000Z") != std::string::npos);
+        assert(savePathQueries == 1 && !errors);
+        return;
+    }
+    if (step == "save-restart") {
+        // The game was closed when the character was replaced. The timestamp
+        // in the shared file is the only link to the previous session.
+        stamp(8, 8);
+        const auto replaced = enter(true);
+        assert(replaced.find("D2SCreatedUtc=2026-01-08T12:00:00.1230000Z") != std::string::npos);
+        assert(!errors && savePathQueries == 1);
+        std::wcout << L"Same-name reset after a full process restart passed" << std::endl;
+        return;
+    }
+    const auto original = read(state);
+    stamp(1, 3); // a normal save changes only last-write time
+    assert(enter(false) == original);
+    testSavePath = "missing path";
+    assert(enter(false) == original);
+    testSavePath = "test saves";
+    stamp(5, 3); // restoring a copied save
+    const auto restored = enter(false);
+    assert(restored.find("D2SCreatedUtc=2026-01-05T12:00:00.1230000Z") != std::string::npos);
+    stamp(5, 6);
+    assert(enter(false) == restored);
+    stamp(7, 7); // same name, later creation
+    D2CLIENT_LabelKeys.realm = "realm";
+    assert(enter(false) == restored);
+    D2CLIENT_LabelKeys.realm = "";
+    assert(!errors);
+    HANDLE lock = CreateFileA(state, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    assert(lock != INVALID_HANDLE_VALUE);
+    assert(enter(false) == restored);
+    CloseHandle(lock);
+    assert(errors == 1);
+    std::ofstream("item.filter") << "Hide\n Typo\n";
+    assert(enter(false) == restored);
+    assert(errors == 2);
+    std::ofstream("item.filter") << "Hide\n";
+    const auto replaced = enter(true);
+    assert(replaced.find("D2SCreatedUtc=2026-01-07T12:00:00.1230000Z") != std::string::npos);
+    assert(ITEM_ACTIONS.at(99).bHide);
+    char profile[] = "/profile farm";
+    assert(!ItemFilter::CallCommand(profile));
+    assert(read(state).find("D2SCreatedUtc=2026-01-07T12:00:00.1230000Z") != std::string::npos);
+    char reset[] = "/resetfilter";
+    assert(!ItemFilter::CallCommand(reset) && enter(true) == replaced);
+    assert(!ItemFilter::CallCommand(profile));
+    assert(read(state).find("Profile=farm") != std::string::npos);
+    std::wcout << L"Save creation, same-name reset, copies, missing path and rollback passed" << std::endl;
+}
+
 // run.cmd launches a fresh process for every step in an isolated directory.
 static void testLabelRestart(std::string_view step) {
     constexpr auto state = "d2lootfilter.state";
@@ -1043,6 +1164,7 @@ static void testLabelRestart(std::string_view step) {
     server[static_cast<int>(UnitType::ITEM)].table[99] = &item;
     D2CLIENT_ServerSideUnitHashTables = server;
     D2CLIENT_ClientSideUnitHashTables = nullptr;
+    if (step.starts_with("save-")) return testSaveIdentity(step);
     if (step.starts_with("profile-")) return testProfileRestart(step);
     if (step.starts_with("level-")) return testLevelRestart(step == "level-save");
     auto expect = [&](bool visible, bool all) {

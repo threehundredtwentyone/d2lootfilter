@@ -37,6 +37,20 @@ D2LabelKeys D2LabelKeys::Read113c(uintptr_t base) {
 		!memcmp(reinterpret_cast<const char*>(format), "%s%s.key", 9))
 		result.character = reinterpret_cast<const char*>(name);
 
+	// Follow the local .key path resolver used by 1.13c (Fog #10115).
+	// Use the client's imported function, including any save-path redirection.
+	const auto* call = reinterpret_cast<const BYTE*>(base + 0x38EE4);
+	const auto* thunk = reinterpret_cast<const BYTE*>(base + 0xBF98);
+	const auto slot = base + 0xCEE38;
+	const auto realm = base + 0x119860;
+	const BYTE resolve[] = { 0xE8, 0xAF, 0x30, 0xFD, 0xFF, 0xA0 };
+	if (result.character && !memcmp(call, resolve, sizeof(resolve)) &&
+		!memcmp(call + 6, &realm, sizeof(realm)) && thunk[0] == 0xFF && thunk[1] == 0x25 &&
+		!memcmp(thunk + 2, &slot, sizeof(slot))) {
+		memcpy(&result.savePath, reinterpret_cast<const void*>(slot), sizeof(result.savePath));
+		result.realm = reinterpret_cast<const char*>(realm);
+	}
+
 	// Esc must still work when a modified key dispatcher falls back to Alt.
 	const auto menu = base + 0xFADA4;
 	const auto* menuCheck = reinterpret_cast<const BYTE*>(base + 0x3C892);
@@ -120,6 +134,7 @@ struct CharacterState {
 	std::string profile = "default";
 	std::optional<int32_t> filterLevel;
 	std::optional<int32_t> pingLevel;
+	std::string createdUtc;
 };
 static CharacterState selection;
 
@@ -147,6 +162,49 @@ static std::optional<int32_t> ParseLevel(std::string_view text) {
 }
 
 static constexpr wchar_t stateFile[] = L"d2lootfilter.state";
+
+// Preserve all seven fractional digits of a Windows FILETIME. Canonical UTC
+// strings sort chronologically, including two creations in the same second.
+static std::string CreationUtc(FILETIME time) {
+	SYSTEMTIME utc{};
+	if ((!time.dwHighDateTime && !time.dwLowDateTime) || !FileTimeToSystemTime(&time, &utc)) return {};
+	const uint64_t ticks = (uint64_t(time.dwHighDateTime) << 32) | time.dwLowDateTime;
+	return std::format("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:07}Z",
+		utc.wYear, utc.wMonth, utc.wDay, utc.wHour, utc.wMinute, utc.wSecond, ticks % 10000000);
+}
+
+static bool ValidCreationUtc(std::string_view value) {
+	if (value.size() != 28 || !value.ends_with('Z')) return false;
+	SYSTEMTIME utc{};
+	unsigned fraction = 0;
+	if (sscanf_s(std::string(value).c_str(), "%4hu-%2hu-%2huT%2hu:%2hu:%2hu.%7uZ",
+		&utc.wYear, &utc.wMonth, &utc.wDay, &utc.wHour, &utc.wMinute, &utc.wSecond, &fraction) != 7)
+		return false;
+	FILETIME time{};
+	if (!SystemTimeToFileTime(&utc, &time)) return false;
+	const uint64_t ticks = ((uint64_t(time.dwHighDateTime) << 32) | time.dwLowDateTime) + fraction;
+	return CreationUtc({ DWORD(ticks), DWORD(ticks >> 32) }) == value;
+}
+
+static std::string ReadSaveCreation(bool& copied) {
+	const auto& client = D2CLIENT_LabelKeys;
+	if (!client.savePath || !client.realm || *client.realm || selection.name.empty() ||
+		selection.name.find_first_of("\\/:*?\"<>|") != std::string::npos) return {};
+	char folder[MAX_PATH]{};
+	client.savePath(folder, sizeof(folder));
+	const auto length = strnlen(folder, sizeof(folder));
+	if (!length || length == sizeof(folder)) return {};
+	std::string path(folder, length);
+	if (path.back() != '\\' && path.back() != '/') path += '\\';
+	path += selection.name + ".d2s";
+	WIN32_FILE_ATTRIBUTE_DATA data{};
+	if (!GetFileAttributesExA(path.c_str(), GetFileExInfoStandard, &data) ||
+		(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || (!data.nFileSizeHigh && !data.nFileSizeLow))
+		return {};
+	// A copy can have a creation time later than its last modification.
+	copied = CompareFileTime(&data.ftLastWriteTime, &data.ftCreationTime) < 0;
+	return CreationUtc(data.ftCreationTime);
+}
 
 // Use the same escaping as older per-character filenames. A modded name
 // cannot introduce a path separator or an extra section header.
@@ -239,6 +297,7 @@ static void ParseCharacterState(std::string_view remaining, bool legacy) {
 		else if (key == "Profile" && Configuration::ValidProfile(value)) selection.profile = value;
 		else if (key == "FilterLevel") selection.filterLevel = ParseLevel(value);
 		else if (key == "PingLevel") selection.pingLevel = ParseLevel(value);
+		else if (key == "D2SCreatedUtc" && ValidCreationUtc(value)) selection.createdUtc = value;
 	}
 }
 
@@ -296,9 +355,10 @@ static bool WriteCharacterState(LabelMode mode, std::string_view profile, int fi
 		shared.begin = shared.end = shared.text.size();
 	} else if (createOnly) return true;
 
-	const auto settings = std::format("DisplayMode={}\nProfile={}\nFilterLevel={}\nPingLevel={}\n",
+	auto settings = std::format("DisplayMode={}\nProfile={}\nFilterLevel={}\nPingLevel={}\n",
 		mode == LabelMode::Filtered ? "filtered" : mode == LabelMode::All ? "all" : "off",
 		profile, filter, ping);
+	if (!selection.createdUtc.empty()) settings += "D2SCreatedUtc=" + selection.createdUtc + "\n";
 	// A manually added section may end right after the closing bracket.
 	const bool needsNewline = shared.begin && shared.text[shared.begin - 1] != '\n';
 	const bool followed = shared.end < shared.text.size() && shared.text[shared.end] == '[';
@@ -659,12 +719,16 @@ void ItemFilter::ResetCharacterFilter() {
 		ERROR_LOG(L"No active character to reset.");
 		return;
 	}
+	if (ApplyCharacterDefaults()) ShowFilterStatus();
+}
+
+bool ItemFilter::ApplyCharacterDefaults() {
 	// Keep an explicit section so an old per-character file cannot be
 	// imported again when the name is reused.
 	if (!m_Config.LoadSettings("default", [](const Settings& defaults) {
 		return WriteCharacterState(LabelMode::Off, defaults.profile,
 			defaults.nFilterLevel, defaults.nPingLevel, false);
-	})) return;
+	})) return false;
 	selection.mode = LabelMode::Off;
 	selection.profile = "default";
 	selection.filterLevel = FilterLevel();
@@ -673,7 +737,24 @@ void ItemFilter::ResetCharacterFilter() {
 	heldRevealKey = 0;
 	ApplyCharacterSettings();
 	RefreshLiveItems();
-	ShowFilterStatus();
+	return true;
+}
+
+// Check at game entry, including re-entry with the same name. Do not query
+// the filesystem on each frame or use the last-write time as an identity.
+void ItemFilter::CheckSaveCreation() {
+	bool copied = false;
+	const auto created = ReadSaveCreation(copied);
+	if (created.empty() || created == selection.createdUtc) return;
+	const auto previous = selection.createdUtc;
+	selection.createdUtc = created;
+	if (!previous.empty() && created > previous && !copied) {
+		// Commit the new timestamp and defaults together, or retain both.
+		if (!ApplyCharacterDefaults()) selection.createdUtc = previous;
+	} else if (!SaveCharacterState()) {
+		selection.createdUtc = previous;
+		ERROR_LOG(L"Cannot save .d2s creation time. Character settings kept.");
+	}
 }
 
 void ItemFilter::RunRules(Unit* pItem, const StackTotals* inventory) {
@@ -748,6 +829,7 @@ void __stdcall ItemFilter::DrawGameUI() {
 			const auto* player = D2CLIENT_GetPlayerUnit();
 			if (player && player != announcedPlayer) {
 				announcedPlayer = player;
+				CheckSaveCreation();
 				ShowFilterStatus();
 			}
 		}

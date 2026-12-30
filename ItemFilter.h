@@ -17,6 +17,8 @@ private:
 	static void ApplyCharacterSettings();
 	static void ShowFilterStatus();
 	static void ResetCharacterFilter();
+	static bool ApplyCharacterDefaults();
+	static void CheckSaveCreation();
 	static void RefreshLiveItems();
 
 	inline static bool DebugFlag = false;

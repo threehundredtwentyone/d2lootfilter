@@ -100,6 +100,9 @@ struct D2LabelKeys {
 	const BOOL* menu = nullptr;
 	const uint32_t* inputMode = nullptr;
 	const char* character = nullptr; // 16-byte name used by the client's .key files
+	using SavePathFn = void (__fastcall*)(char*, uint32_t);
+	SavePathFn savePath = nullptr;
+	const char* realm = nullptr;
 
 	static D2LabelKeys Read113c(uintptr_t base);
 	bool Matches(WPARAM key) const;

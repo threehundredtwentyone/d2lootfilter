@@ -354,6 +354,7 @@ DisplayMode=filtered
 Profile=farming
 FilterLevel=3
 PingLevel=0
+D2SCreatedUtc=2026-01-07T12:00:00.1230000Z
 
 [Blair]
 DisplayMode=all
@@ -374,13 +375,25 @@ If the base filter was loaded as a fallback, the message shows `default`.
 Toggling the display still reports only `DisplayMode: Off`,
 `DisplayMode: Filtered` or `DisplayMode: All`.
 
-Deleting a character leaves its section in place. A new character with the
-same name inherits those settings. To start fresh, enter `/resetfilter`
-while playing that character. It sets the profile to `default`, restores
-both levels from `d2lootfilter.ini` and turns the display off. Keeping the
-section prevents a legacy file from being imported again. Other names,
-profiles and game saves are untouched. If the base filter fails validation
-or the state file cannot be updated, the current settings stay active.
+### Reusing a character name
+
+On a local 1.13c game entry the filter asks the client for its save folder
+and reads the Windows creation time of the character's `.d2s` file. The first
+successful check adds `D2SCreatedUtc` to the existing section without changing
+its settings. Subsequent checks use the same section for the same name.
+
+- A newer creation time triggers a reset to `default`, both INI levels and
+  `DisplayMode: Off`. The new timestamp and defaults are saved together.
+- An older creation time or a last-write time before creation suggests a
+  restored copy. The timestamp is updated and the settings are kept.
+- An unchanged creation time, an unavailable or empty file, an unverified
+  path or a realm session leaves settings alone. No save files are modified.
+
+Timestamps are a heuristic. Files that retain the original creation time can
+inherit the previous settings. A replacement with a new creation time can
+cause a reset even if it is the same character. Use `/resetfilter` for a
+manual reset. A failed state write or invalid base filter leaves the previous
+settings intact. Deleting a save alone does not remove any section.
 
 Escape suspends labels so the game can close a panel or open the game menu
 on the first press. The selected mode resumes after the menu closes. Focus

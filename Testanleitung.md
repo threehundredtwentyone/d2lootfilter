@@ -38,6 +38,7 @@ DisplayMode=filtered
 Profile=farming
 FilterLevel=3
 PingLevel=0
+D2SCreatedUtc=2026-01-07T12:00:00.1230000Z
 
 [Blair]
 DisplayMode=all
@@ -48,7 +49,13 @@ PingLevel=4
 
 **Umstieg** — Beim ersten erfolgreichen Laden eines Charakters legt der Filter dessen Abschnitt an. Dabei übernimmt er vorhandene Einstellungen aus der bisherigen Einzeldatei, etwa `d2lootfilter-Alex.state`. Fehlende Level kommen aus der INI. Ein vorhandener Abschnitt hat Vorrang. Die alten Einzeldateien bleiben als Sicherung erhalten. Eine frühere globale Anzeigestufe in `d2lootfilter.state` bleibt als Kommentar erhalten. Gleichnamige Charaktere im selben Ordner teilen sich einen Abschnitt.
 
-**Wiederverwendete Namen** — Beim Löschen eines Charakters bleibt sein Abschnitt erhalten. Wer einen neuen Charakter mit demselben Namen anlegt, übernimmt die vier Werte. Mit `/resetfilter` im Spiel setzt du den Abschnitt des aktiven Namens auf `default`, die beiden Level aus `d2lootfilter.ini` und `DisplayMode: Off` zurück. Die neue Statusmeldung bestätigt die Werte. Der Abschnitt bleibt bestehen, damit keine ältere Einzeldatei erneut importiert wird. Andere Namen und Spielstände bleiben unberührt. Bei ungültigem Basisfilter oder einem Schreibfehler bleiben die bisherigen Werte aktiv.
+**Wiederverwendete Namen** — Beim Betreten eines lokalen Spiels liest der Filter im Speicherordner des 1.13c-Clients den Erstellungszeitpunkt der passenden `.d2s`-Datei. Beim ersten erfolgreichen Abgleich ergänzt er `D2SCreatedUtc` im vorhandenen Abschnitt und behält alle Einstellungen bei. Ein späterer Erstellungszeitpunkt setzt denselben Abschnitt auf `default`, die beiden Level aus `d2lootfilter.ini` und `DisplayMode: Off` zurück. Bei ungültigem Basisfilter oder einem Schreibfehler bleiben die bisherigen Werte erhalten.
+
+**Kopien und fehlende Dateien** — Bei einem älteren Erstellungsdatum oder einer letzten Änderung vor dem Erstellungsdatum geht der Filter von einer möglichen Rücksicherung aus und übernimmt nur den neuen Zeitstempel. Ein unverändertes Erstellungsdatum, ein unbekannter Speicherpfad, eine fehlende oder leere Datei und Realm-Spiele lösen keinen Reset aus. Der Filter verändert keine Spielstände. Er entfernt auch keine Abschnitte für nicht mehr vorhandene Namen.
+
+**Grenzen der Erkennung** — Ein Ersatzspielstand mit identischem Zeitstempel kann die bisherigen Werte übernehmen. Dafür bleibt `/resetfilter` verfügbar. Umgekehrt kann eine Kopie mit neuerem Erstellungsdatum und anschließender Änderung wie ein neuer Charakter aussehen.
+
+**Spieltest** — In der Testkopie einen Testcharakter laden und den Zeitstempel in `d2lootfilter.state` prüfen. Ein eigenes Profil wählen, regulär speichern und mit diesem Charakter erneut ein Spiel starten. Die Auswahl soll erhalten bleiben. Für einen Test der Namenserkennung genügt es, bei geschlossenem Spiel in einer Kopie der Statusdatei einen früheren Zeitstempel einzutragen und diese in der Testumgebung zu verwenden. Die letzte Änderung der Testfigur muss mindestens so neu sein wie die Erstellung ihrer Datei.
 
 **Spieltest für Level und Meldungen** — Mit Charakter A `/fl 3` und `/pl 0` setzen, mit B `/fl 1` und `/pl 4`. Nach dem Neustart bei beiden die Level in der Lademeldung prüfen. Mit demselben Charakter noch ein Spiel starten. Beim Beitritt soll genau eine gemeinsame Meldung erscheinen, beim Umschalten nur die Anzeigestufe. Ein `/reload` oder ein Händlerbesuch soll keine zusätzliche Meldung zur Anzeigestufe auslösen.
 
