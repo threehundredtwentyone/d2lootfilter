@@ -28,8 +28,12 @@ static BOOL* InstallLabelToggle() {
 	if (GetGameVersion() != D2Version::V113c || !DLLBASE_D2CLIENT) return nullptr;
 	const auto* check = reinterpret_cast<const BYTE*>(DLLBASE_D2CLIENT + 0xC3D4E);
 	const auto flag = DLLBASE_D2CLIENT + 0xFADB4;
+	const auto layout = DLLBASE_D2CLIENT + 0x11C414;
 	if (check[0] != 0x39 || check[1] != 0x1D || memcmp(check + 2, &flag, sizeof(flag))
 		|| check[6] != 0x74 || check[7] != 0x13) return nullptr;
+	// Immediately afterwards the client checks whether both panels are open.
+	if (check[8] != 0x83 || check[9] != 0x3D || memcmp(check + 10, &layout, sizeof(layout))
+		|| check[14] != 3 || check[15] != 0x74 || check[16] != 0x0A) return nullptr;
 
 	// Verify the lookup used by this renderer and the entire decision before
 	// enabling the toggle. Leave a different or already modified client alone.
@@ -40,19 +44,33 @@ static BOOL* InstallLabelToggle() {
 		memcmp(reinterpret_cast<const void*>(DLLBASE_D2CLIENT + 0x58FDC), lookup, sizeof(lookup)) ||
 		memcmp(site, decision, sizeof(decision))) return nullptr;
 	if (!Hooking::SetCall(site, &ItemFilter::CheckLabelHover_STUB_113c, 6)) return nullptr;
+	D2CLIENT_PanelLayout = reinterpret_cast<const uint32_t*>(layout);
 	return reinterpret_cast<BOOL*>(flag);
 }
 
 enum class LabelMode { Off, Filtered, All };
 static LabelMode labelMode = LabelMode::Off;
 static bool altTap = false;
-static bool pendingLabels = false;
+
+static bool PanelOpen() {
+	return D2CLIENT_PanelLayout && *D2CLIENT_PanelLayout != 0;
+}
+
+// labelMode is the user selection. The game can clear its display flag
+// independently while opening inventory, vendors, stash or other panels.
+static void SyncGroundLabels() {
+	const BOOL visible = labelMode != LabelMode::Off && !PanelOpen();
+	if (D2CLIENT_ShowItems && *D2CLIENT_ShowItems != visible) *D2CLIENT_ShowItems = visible;
+}
 
 // On 1.13c the world tooltip is drawn before the list of ground labels.
 // The list normally clears both tooltip and selection on a label miss.
 // Preserve the current world target during a toggle, never a previous frame's.
-static BOOL __stdcall HasWorldTarget() {
+static BOOL __stdcall KeepHoverTooltip() {
 	if (labelMode == LabelMode::Off) return FALSE;
+	// Ground labels run before DrawGameUI. On a panel transition the last
+	// label pass must not erase the UI tooltip. Never dereference its item.
+	if (D2CLIENT_GetHoverItem && *D2CLIENT_GetHoverItem) return TRUE;
 	using GetTarget = Unit* (__stdcall*)();
 	const auto* target = reinterpret_cast<GetTarget>(D2CLIENT_fpGroundHoverUnit)();
 	if (!target) return FALSE;
@@ -76,7 +94,7 @@ void __declspec(naked) __stdcall ItemFilter::CheckLabelHover_STUB_113c() {
 		jnz finished
 		push ecx
 		push edx
-		call HasWorldTarget
+		call KeepHoverTooltip
 		pop edx
 		pop ecx
 		test eax, eax
@@ -378,15 +396,9 @@ void __stdcall ItemFilter::DrawGameUI() {
 	if (!m_Config.attempted && IsTxtDataLoaded()) {
 		ItemFilter::ReloadFilter();
 	}
-	// Some clients process queued key releases after WndProc. Reconcile
-	// once, then respect native resets (e.g. closing a menu or leaving).
 	if (labelMode != LabelMode::Off) {
-		if (!IsTxtDataLoaded() || (!altTap && !pendingLabels && !*D2CLIENT_ShowItems))
-			SetDisplay(LabelMode::Off, 0);
-		else if (pendingLabels) {
-			*D2CLIENT_ShowItems = TRUE;
-			pendingLabels = false;
-		}
+		if (!IsTxtDataLoaded() && !PanelOpen()) SetDisplay(LabelMode::Off, 0);
+		else SyncGroundLabels();
 	}
 	PollStackRules();
 	D2CLIENT_DrawGameUI();
@@ -520,10 +532,9 @@ static void SetDisplay(LabelMode mode, WPARAM revealKey) {
 	const bool updateLabels = mode != LabelMode::Off || labelMode != LabelMode::Off;
 	labelMode = mode;
 	heldRevealKey = revealKey;
-	pendingLabels = mode != LabelMode::Off;
 	if (!updateLabels && previouslyRevealed == RevealAll()) return;
 	if (!ItemFilter::IsTxtDataLoaded()) return;
-	if (updateLabels) *D2CLIENT_ShowItems = pendingLabels;
+	if (updateLabels) SyncGroundLabels();
 	if (previouslyRevealed == RevealAll()) return;
 	// Hidden items may receive no drawing callbacks. Revisit live drops on
 	// both edges without rerolling rules, changing audio or emitting alerts.
@@ -940,11 +951,12 @@ LRESULT ItemFilter::WndProc(HWND hWnd, int msg, WPARAM wParam, LPARAM lParam) {
 	const bool alt = wParam == VK_MENU || wParam == VK_LMENU || wParam == VK_RMENU;
 	const bool leftAlt = alt && wParam != VK_RMENU && !(lParam & (1L << 24));
 	const bool toggle = D2CLIENT_ShowItems && m_Config.m_Settings.altToggle && IsLoaded();
-	const bool lostFocus = msg == WM_KILLFOCUS || msg == WM_CANCELMODE ||
+	const bool lostFocus = msg == WM_KILLFOCUS ||
 		((msg == WM_ACTIVATEAPP || msg == WM_ACTIVATE) && LOWORD(wParam) == 0);
-	if (lostFocus) {
+	if (lostFocus || msg == WM_CANCELMODE) {
+		// Menus can cancel mouse capture without the game losing focus.
 		altTap = false;
-		SetDisplay(LabelMode::Off, 0);
+		SetDisplay(lostFocus ? LabelMode::Off : labelMode, 0);
 	}
 
 	switch (msg) {
@@ -957,7 +969,8 @@ LRESULT ItemFilter::WndProc(HWND hWnd, int msg, WPARAM wParam, LPARAM lParam) {
 				!((GetKeyState(VK_CONTROL) | GetKeyState(VK_SHIFT) |
 				   GetKeyState(VK_LWIN) | GetKeyState(VK_RWIN)) & 0x8000);
 		} else if (wParam == VK_ESCAPE) {
-			SetDisplay(LabelMode::Off, 0);
+			// Escape closes a side panel before it acts as a world shortcut.
+			SetDisplay(PanelOpen() ? labelMode : LabelMode::Off, 0);
 		} else if (wParam && wParam == static_cast<WPARAM>(m_Config.m_Settings.revealKey)
 			&& IsTxtDataLoaded()) {
 			SetDisplay(labelMode, wParam);

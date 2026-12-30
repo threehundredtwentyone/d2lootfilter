@@ -300,6 +300,11 @@ static void testAltCycle() {
     D2CLIENT_fpGroundHoverUnit = &getWorldTarget;
     BOOL labels = FALSE;
     D2CLIENT_ShowItems = &labels;
+    uint32_t panel = 0;
+    D2CLIENT_PanelLayout = &panel;
+    auto** originalHover = D2CLIENT_GetHoverItem;
+    Unit* panelItem = nullptr;
+    D2CLIENT_GetHoverItem = &panelItem;
     D2CLIENT_DrawGameUI = drawUI;
     const auto hidden = static_cast<uint32_t>(UnitFlagEx::NODRAW);
     auto message = [](int msg, WPARAM key = VK_MENU, LPARAM flags = 0) {
@@ -317,10 +322,59 @@ static void testAltCycle() {
         assert(bool(item.dwFlagEx & hidden) == !all);
         assert(ITEM_ACTIONS.at(99).bHide && !ItemFilter::IsFilterDebug());
     };
+    auto checkPanels = [&](bool all) {
+        Unit inventoryItem{};
+        inventoryItem.dwUnitType = UnitType::ITEM;
+        inventoryItem.eItemAnimMode = ItemAnimationMode::INVENTORY;
+        inventoryItem.dwUnitId = 987;
+        // The last label pass may still run as the first panel opens.
+        panel = 1;
+        panelItem = &inventoryItem;
+        const int before = targetLookups;
+        assert(keepSelection(FALSE) && targetLookups == before);
+        for (auto layout : {1u, 3u, 2u, 3u}) {
+            panel = layout;
+            labels = FALSE; // client clears Show Items when opening a vendor
+            message(WM_CANCELMODE, 0);
+            ItemFilter::DrawGameUI();
+            assert(!labels && keepSelection(FALSE));
+            assert(bool(item.dwFlagEx & hidden) == !all);
+            auto& action = ITEM_ACTIONS[inventoryItem.dwUnitId];
+            action.bItemDescSet = true;
+            action.wsItemDesc = L"{Description} + filtered details";
+            wchar_t tooltip[2048] = L"Original stats";
+            ItemFilter::GetItemDesc(tooltip);
+            assert(std::wstring(tooltip) == L"Original stats + filtered details");
+            // Re-evaluate the whole filter with the shop still open.
+            assert(ItemFilter::ReloadFilter());
+            ItemFilter::DrawGameUI();
+            assert(!labels && keepSelection(FALSE));
+            assert(bool(item.dwFlagEx & hidden) == !all);
+        }
+        *D2CLIENT_UIVar_Game = FALSE; // transient game UI change with vendor open
+        ItemFilter::DrawGameUI();
+        *D2CLIENT_UIVar_Game = TRUE;
+        message(WM_KEYDOWN, VK_ESCAPE);
+        panelItem = nullptr;
+        panel = 0;
+        message(WM_KEYUP, VK_ESCAPE);
+        expect(true, all);
+        // Closing with the panel's own button does not generate Escape.
+        panel = 1;
+        ItemFilter::DrawGameUI();
+        assert(!labels);
+        panel = 3;
+        message(WM_CANCELMODE, 0);
+        ItemFilter::DrawGameUI();
+        assert(!labels);
+        panel = 0;
+        expect(true, all);
+    };
     expect(false, false);
     tap();
     labels = FALSE; // delayed processing of the key-up
     expect(true, false);
+    checkPanels(false);
     message(WM_SYSKEYDOWN, VK_MENU, 1L << 24);
     message(WM_SYSKEYUP, VK_MENU, 1L << 24);
     expect(true, false); // AltGr must preserve an existing selection
@@ -330,6 +384,7 @@ static void testAltCycle() {
     expect(true, false);
     tap();
     expect(true, true);
+    checkPanels(true);
     ItemFilter::RunRules(&item);
     expect(true, true);
     assert(ItemFilter::ReloadFilter());
@@ -358,11 +413,9 @@ static void testAltCycle() {
     tap();
     tap();
     expect(true, true);
-    labels = FALSE; // native UI reset
-    expect(false, false);
+    labels = FALSE; // a native UI reset is not a request to change modes
+    expect(true, true);
 
-    tap();
-    tap();
     std::ofstream("d2lootfilter.ini") << "[Setting]\nAltToggle=2\n";
     assert(!ItemFilter::ReloadFilter());
     expect(true, true);
@@ -372,11 +425,14 @@ static void testAltCycle() {
     tap();
     expect(false, false);
     D2CLIENT_ShowItems = nullptr;
+    D2CLIENT_PanelLayout = nullptr;
     std::ofstream("d2lootfilter.ini") << "[Setting]\nPath=item.filter\nPingLevel=3\nFilterLevel=2\n";
     assert(ItemFilter::ReloadFilter());
     tap(); // unsupported versions pass all Alt events through
     expect(false, false);
+    D2CLIENT_GetHoverItem = originalHover;
     D2CLIENT_fpGroundHoverUnit = originalLookup;
+    std::wcout << L"Inventory tooltips and vendor panel transitions in both Alt modes passed" << std::endl;
     std::wcout << L"Object and exit tooltips, item label priority and deselection passed" << std::endl;
     std::wcout << L"Alt cycle, chords, focus, UI reset, reload and opt-out passed" << std::endl;
 }

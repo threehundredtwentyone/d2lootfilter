@@ -20,7 +20,11 @@ Auf dem geprüften 1.13c-Client ist der Schalter standardmäßig aktiv. Die **li
 | 2. Alt | Alle Funde einschließlich ausgeblendeter Gegenstände |
 | 3. Alt | Daueranzeige aus, Filter aktiv. Namen beim Überfahren wie gewohnt |
 
-Danach beginnt der Durchlauf von vorn. Die Umschaltung ändert weder Chat- noch Soundregeln. Escape und ein Fensterwechsel setzen die Anzeige zurück. AltGr und Tastenkombinationen schalten nicht weiter.
+Danach beginnt der Durchlauf von vorn. Die Umschaltung ändert weder Chat- noch Soundregeln. AltGr und Tastenkombinationen schalten nicht weiter.
+
+**Inventar und Händler** — Solange ein Seitenfenster geöffnet ist, pausiert die Daueranzeige der Bodennamen. Das Inventar, das Händlerangebot und die Truhe können ihre Tooltips anzeigen. Sobald das letzte Seitenfenster geschlossen ist, kehrt die gewählte Alt-Stufe automatisch zurück. Escape zum Schließen eines Seitenfensters behält die Auswahl bei. Escape in der freien Spielwelt und der Wechsel in ein anderes Programm setzen die Daueranzeige zurück.
+
+**Spieltest für Tooltips** — Zuerst mit gefilterten Bodennamen das Inventar öffnen, mehrere Gegenstände anvisieren und das Inventar wieder schließen. Danach beim Händler über eigene Gegenstände und angebotene Waren fahren. Einmal mit Escape und einmal per Mausklick schließen. Prüfen, ob danach wieder nur gefilterte Bodennamen erscheinen. Dasselbe in der Stufe „Alle“ wiederholen. Die nächste Betätigung von Alt muss von „Alle“ zu „Aus“ wechseln.
 
 **Spieltest für Objektnamen** — Den Mauszeiger auf eine Truhe, Tür oder einen Gebietsausgang stellen, dessen Name ohne Alt erscheint. Die linke Alt-Taste dreimal einzeln drücken und jeweils loslassen. Der Objektname soll in allen drei Ansichten sichtbar bleiben. In beiden Daueransichten die Maus vom Objekt wegbewegen und erneut darauf zeigen. Der Name soll verschwinden und wieder erscheinen. Ein direkt anvisierter Itemname hat Vorrang. Zusätzlich das Anklicken von Objekt und Item prüfen. Dieser Praxistest steht noch aus.
 
