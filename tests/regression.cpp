@@ -247,7 +247,95 @@ static void testDropSounds() {
     std::wcout << L"Drop audio, toggle, debug and hook restoration passed" << std::endl;
 }
 
-static LRESULT __stdcall forwardMessage(HWND, int, WPARAM, LPARAM) { return 42; }
+static LRESULT __stdcall forwardMessage(HWND, int msg, WPARAM key, LPARAM) {
+    // Simulate the game's own Alt binding, including its release before ours.
+    if (D2CLIENT_ShowItems && key == VK_MENU)
+        *D2CLIENT_ShowItems = msg == WM_SYSKEYDOWN || msg == WM_KEYDOWN;
+    return 42;
+}
+
+static void __stdcall drawUI() {}
+
+static void testAltCycle() {
+    BOOL labels = FALSE;
+    D2CLIENT_ShowItems = &labels;
+    D2CLIENT_DrawGameUI = drawUI;
+    const auto hidden = static_cast<uint32_t>(UnitFlagEx::NODRAW);
+    auto message = [](int msg, WPARAM key = VK_MENU, LPARAM flags = 0) {
+        assert(ItemFilter::WndProc(nullptr, msg, key, flags) == 42);
+    };
+    auto tap = [&] {
+        message(WM_SYSKEYDOWN);
+        message(WM_SYSKEYDOWN, VK_MENU, 1L << 30);
+        message(WM_KEYUP);
+    };
+    auto expect = [&](bool names, bool all) {
+        ItemFilter::DrawGameUI();
+        assert(bool(labels) == names);
+        assert(bool(item.dwFlagEx & hidden) == !all);
+        assert(ITEM_ACTIONS.at(99).bHide && !ItemFilter::IsFilterDebug());
+    };
+    expect(false, false);
+    tap();
+    labels = FALSE; // delayed processing of the key-up
+    expect(true, false);
+    message(WM_SYSKEYDOWN, VK_MENU, 1L << 24);
+    message(WM_SYSKEYUP, VK_MENU, 1L << 24);
+    expect(true, false); // AltGr must preserve an existing selection
+    message(WM_SYSKEYDOWN);
+    message(WM_SYSKEYDOWN, VK_RETURN);
+    message(WM_SYSKEYUP);
+    expect(true, false);
+    tap();
+    expect(true, true);
+    ItemFilter::RunRules(&item);
+    expect(true, true);
+    assert(ItemFilter::ReloadFilter());
+    expect(true, true);
+    tap();
+    expect(false, false);
+
+    message(WM_SYSKEYDOWN, VK_MENU, 1L << 24); // right Alt
+    message(WM_SYSKEYUP, VK_MENU, 1L << 24);
+    expect(false, false);
+    message(WM_SYSKEYDOWN);
+    message(WM_SYSKEYDOWN, VK_RETURN);
+    message(WM_SYSKEYUP);
+    expect(false, false);
+    tap();
+    tap();
+    message(WM_SYSKEYDOWN);
+    message(WM_SYSKEYDOWN, VK_TAB);
+    message(WM_KILLFOCUS, 0);
+    message(WM_SYSKEYUP);
+    expect(false, false);
+    tap();
+    tap();
+    message(WM_KEYDOWN, VK_ESCAPE);
+    expect(false, false);
+    tap();
+    tap();
+    expect(true, true);
+    labels = FALSE; // native UI reset
+    expect(false, false);
+
+    tap();
+    tap();
+    std::ofstream("d2lootfilter.ini") << "[Setting]\nAltToggle=2\n";
+    assert(!ItemFilter::ReloadFilter());
+    expect(true, true);
+    std::ofstream("d2lootfilter.ini") << "[Setting]\nAltToggle=0\n";
+    assert(ItemFilter::ReloadFilter());
+    expect(false, false);
+    tap();
+    expect(false, false);
+    D2CLIENT_ShowItems = nullptr;
+    std::ofstream("d2lootfilter.ini") << "[Setting]\nPath=item.filter\nPingLevel=3\nFilterLevel=2\n";
+    assert(ItemFilter::ReloadFilter());
+    tap(); // unsupported versions pass all Alt events through
+    expect(false, false);
+    std::wcout << L"Alt cycle, chords, focus, UI reset, reload and opt-out passed" << std::endl;
+}
 
 static void testWorkflow() {
     namespace fs = std::filesystem;
@@ -277,6 +365,7 @@ static void testWorkflow() {
     assert(item.dwFlagEx & hidden);
     std::wcout << L"Temporary reveal, key repeat and focus loss passed" << std::endl;
 
+    testAltCycle();
     auto command = [](std::string value) { assert(!ItemFilter::CallCommand(value.data())); };
     command("/test abc");
     assert(lastError.starts_with(L"Usage: /test"));

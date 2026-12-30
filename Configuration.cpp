@@ -34,6 +34,11 @@ Settings ReadSettings(std::string_view profile) {
 		if (section.has("FilterLevel")) settings.nFilterLevel = ReadNumber(section.get("FilterLevel"), "FilterLevel");
 		if (section.has("PingLevel")) settings.nPingLevel = ReadNumber(section.get("PingLevel"), "PingLevel");
 		if (section.has("RevealKey")) settings.revealKey = ReadNumber(section.get("RevealKey"), "RevealKey");
+		if (section.has("AltToggle")) {
+			const int mode = ReadNumber(section.get("AltToggle"), "AltToggle");
+			if (mode > 1) throw std::invalid_argument("AltToggle must be 0 or 1");
+			settings.altToggle = mode == 1;
+		}
 		if (settings.revealKey > 254) throw std::invalid_argument("Invalid RevealKey");
 		if (settings.wPath.empty()) throw std::invalid_argument("Empty Path");
 	}

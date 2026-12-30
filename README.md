@@ -327,10 +327,16 @@ If the initial load fails, the game shows unfiltered loot. Correct the first
 reported error and run `/reload` again. The game reports errors on screen and
 logs them to `d2lootfilter-errors.log` if the directory is writable.
 
-Hold **End** to reveal hidden drops temporarily. Use **Alt+End** for all ground
-labels with the default game bindings. Release End or switch away from the game
-to restore filtering. This display override leaves debug mode, chat and drop
-sound rules alone. Set `RevealKey` in the INI to change the key.
+On supported 1.13c clients, tap **left Alt** to cycle between filtered ground
+labels, all ground labels and normal hover-only display. Release the key after
+each tap. Escape or leaving the game window returns to normal display. AltGr
+and keyboard shortcuts do not advance the cycle. This uses the game's own
+label mode, so check mouse targeting and object interaction in game.
+
+To restore the game's usual hold behavior, set `AltToggle=0` under `[Setting]`
+and run `/reload`. Clients without the verified 1.13c layout retain that behavior.
+Holding **End** remains an optional shortcut to reveal hidden drops temporarily.
+Neither option changes debug mode, chat or drop sound rules.
 
 A profile is a separate filter file in a `profiles` directory beside the file
 specified by `Path`. Copy [farming.filter](doc/ENG/profiles/farming.filter) into
@@ -366,6 +372,7 @@ On the first successful load the plugin creates `d2lootfilter.ini` if needed. Ed
 | Setting | Description |
 |-|-|
 | Path | Path to your filter file. Default: `./item.filter` |
+| AltToggle | Set to `1` (default) for the three left Alt modes on supported 1.13c clients or `0` for native controls. |
 | RevealKey | Decimal Windows virtual-key code. Defaults to `35` (End). Use `0` to disable. |
 | FilterLevel | Value for rules using `"Filter Level"`. Defaults to `6`. |
 | PingLevel | Used to dynamically change how strict drop notification are while playing. Default: `6` |

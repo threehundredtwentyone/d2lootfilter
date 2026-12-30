@@ -22,6 +22,28 @@ static bool usesBackpack = false;
 static bool backpackDirty = false;
 static WPARAM heldRevealKey = 0;
 
+// The 1.13c client checks UI flag 13 right before drawing ground labels.
+// Only use it if the loaded renderer actually reads that relocated address.
+static BOOL* FindShowItemsFlag() {
+	if (GetGameVersion() != D2Version::V113c || !DLLBASE_D2CLIENT) return nullptr;
+	const auto* check = reinterpret_cast<const BYTE*>(DLLBASE_D2CLIENT + 0xC3D4E);
+	const auto flag = DLLBASE_D2CLIENT + 0xFADB4;
+	if (check[0] != 0x39 || check[1] != 0x1D || memcmp(check + 2, &flag, sizeof(flag))
+		|| check[6] != 0x74 || check[7] != 0x13) return nullptr;
+	return reinterpret_cast<BOOL*>(flag);
+}
+
+enum class LabelMode { Off, Filtered, All };
+static LabelMode labelMode = LabelMode::Off;
+static bool altTap = false;
+static bool pendingLabels = false;
+
+static bool RevealAll() {
+	return heldRevealKey || labelMode == LabelMode::All;
+}
+
+static void SetDisplay(LabelMode mode, WPARAM revealKey);
+
 static bool IsDrop(const Unit* item) {
 	return item->eItemAnimMode == ItemAnimationMode::GROUND ||
 		item->eItemAnimMode == ItemAnimationMode::DROPPING;
@@ -88,7 +110,7 @@ static bool ApplyDropVisibility(Unit* item, const ActionResult& action) {
 	if (!IsDrop(item)) return false;
 	constexpr auto noDraw = static_cast<uint32_t>(UnitFlagEx::NODRAW);
 	constexpr auto inSight = static_cast<uint32_t>(UnitFlagEx::ISINLOS);
-	if (!heldRevealKey && ShouldHideDrop(action)) {
+	if (!RevealAll() && ShouldHideDrop(action)) {
 		item->dwFlagEx = (item->dwFlagEx | noDraw) & ~inSight;
 		return true;
 	}
@@ -113,6 +135,7 @@ const char* CMD_TEST = "/test";
 const char* CMD_CLIP = "/clip";
 
 ItemFilter::ItemFilter() {
+	D2CLIENT_ShowItems = FindShowItemsFlag();
 	//check if plugy already installed a command hook
 	//if so we do a trampoline, if not we isntall our own stub.
 	bool IsPlugyCommandHook = (*(BYTE*)D2CLIENT_callCommand) == 0xE8;
@@ -244,6 +267,10 @@ void ItemFilter::Initialize() {
 bool ItemFilter::LoadSettings(std::string_view profile) {
 	if (!m_Config.LoadSettings(profile)) return false;
 	muteHiddenDrops = !m_Config.PlayHiddenDrops();
+	if (!m_Config.m_Settings.altToggle) {
+		altTap = false;
+		SetDisplay(LabelMode::Off, heldRevealKey);
+	}
 	return true;
 }
 
@@ -303,6 +330,16 @@ static void PollStackRules() {
 void __stdcall ItemFilter::DrawGameUI() {
 	if (!m_Config.attempted && IsTxtDataLoaded()) {
 		ItemFilter::ReloadFilter();
+	}
+	// Some clients process queued key releases after WndProc. Reconcile
+	// once, then respect native resets (e.g. closing a menu or leaving).
+	if (labelMode != LabelMode::Off) {
+		if (!IsTxtDataLoaded() || (!altTap && !pendingLabels && !*D2CLIENT_ShowItems))
+			SetDisplay(LabelMode::Off, 0);
+		else if (pendingLabels) {
+			*D2CLIENT_ShowItems = TRUE;
+			pendingLabels = false;
+		}
 	}
 	PollStackRules();
 	D2CLIENT_DrawGameUI();
@@ -431,10 +468,16 @@ bool ItemFilter::ReloadFilter(std::string_view profile) {
 	return true;
 }
 
-static void SetRevealKey(WPARAM key) {
-	if (heldRevealKey == key) return;
-	heldRevealKey = key;
+static void SetDisplay(LabelMode mode, WPARAM revealKey) {
+	const bool previouslyRevealed = RevealAll();
+	const bool updateLabels = mode != LabelMode::Off || labelMode != LabelMode::Off;
+	labelMode = mode;
+	heldRevealKey = revealKey;
+	pendingLabels = mode != LabelMode::Off;
+	if (!updateLabels && previouslyRevealed == RevealAll()) return;
 	if (!ItemFilter::IsTxtDataLoaded()) return;
+	if (updateLabels) *D2CLIENT_ShowItems = pendingLabels;
+	if (previouslyRevealed == RevealAll()) return;
 	// Hidden items may receive no drawing callbacks. Revisit live drops on
 	// both edges without rerolling rules, changing audio or emitting alerts.
 	VisitLiveItems([](Unit* item) {
@@ -847,23 +890,51 @@ void ItemFilter::Clip() {
 }
 
 LRESULT ItemFilter::WndProc(HWND hWnd, int msg, WPARAM wParam, LPARAM lParam) {
+	const bool alt = wParam == VK_MENU || wParam == VK_LMENU || wParam == VK_RMENU;
+	const bool leftAlt = alt && wParam != VK_RMENU && !(lParam & (1L << 24));
+	const bool toggle = D2CLIENT_ShowItems && m_Config.m_Settings.altToggle && IsLoaded();
+	const bool lostFocus = msg == WM_KILLFOCUS || msg == WM_CANCELMODE ||
+		((msg == WM_ACTIVATEAPP || msg == WM_ACTIVATE) && LOWORD(wParam) == 0);
+	if (lostFocus) {
+		altTap = false;
+		SetDisplay(LabelMode::Off, 0);
+	}
+
 	switch (msg) {
 	case WM_SYSKEYDOWN:
 	case WM_KEYDOWN:
-		if (wParam && wParam == static_cast<WPARAM>(m_Config.m_Settings.revealKey)
-			&& !(lParam & (1L << 30)) && IsTxtDataLoaded()) SetRevealKey(wParam);
-		break;
-	case WM_KILLFOCUS:
-	case WM_CANCELMODE:
-		SetRevealKey(0);
-		break;
-	case WM_ACTIVATEAPP:
-	case WM_ACTIVATE:
-		if (LOWORD(wParam) == 0) SetRevealKey(0);
+		if (!leftAlt) altTap = false; // Alt+Tab, Alt+Enter, AltGr and other chords.
+		if (lParam & (1L << 30)) break; // auto-repeat
+		if (leftAlt && toggle) {
+			altTap = IsTxtDataLoaded() &&
+				!((GetKeyState(VK_CONTROL) | GetKeyState(VK_SHIFT) |
+				   GetKeyState(VK_LWIN) | GetKeyState(VK_RWIN)) & 0x8000);
+		} else if (wParam == VK_ESCAPE) {
+			SetDisplay(LabelMode::Off, 0);
+		} else if (wParam && wParam == static_cast<WPARAM>(m_Config.m_Settings.revealKey)
+			&& IsTxtDataLoaded()) {
+			SetDisplay(labelMode, wParam);
+		}
 		break;
 	case WM_SYSKEYUP:
 	case WM_KEYUP:
-		if (wParam == heldRevealKey) SetRevealKey(0);
+		if (alt && toggle) {
+			// Let the native handler release Alt first. Windows and the game
+			// receive all key events, even when labels remain on screen.
+			const auto result = D2WIN_WndProc(hWnd, msg, wParam, lParam);
+			auto mode = labelMode;
+			if (leftAlt && altTap && IsTxtDataLoaded()) {
+				switch (mode) {
+				case LabelMode::Off: mode = LabelMode::Filtered; break;
+				case LabelMode::Filtered: mode = LabelMode::All; break;
+				case LabelMode::All: mode = LabelMode::Off; break;
+				}
+			}
+			altTap = false;
+			SetDisplay(mode, heldRevealKey);
+			return result;
+		}
+		if (wParam == heldRevealKey) SetDisplay(labelMode, 0);
 		if ((GetKeyState(VK_CONTROL) & 0x8000) && IsTxtDataLoaded()) {
 			if (wParam == 'Z' && (GetKeyState(VK_SHIFT) & 0x8000)) ToggleDebug();
 			if (wParam == 'R') ReloadFilter();

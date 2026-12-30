@@ -15,6 +15,7 @@ struct Settings {
 	int32_t nFilterLevel = 6;
 	int32_t nPingLevel = 6;
 	int32_t revealKey = VK_END;
+	bool altToggle = true;
 	std::string profile = "default";
 };
 

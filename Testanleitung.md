@@ -10,7 +10,24 @@ Der lokale Branch `test/filter-workflow` enthält eine Win32-Testversion. Die au
 
 ## Bedienung und kurzer Spieltest
 
-- **Alt** zeigt die Namen der laut Filter sichtbaren Bodenfunde. **Ende** gedrückt halten, um auch ausgeblendete Gegenstände einzublenden. **Alt + Ende** kombiniert beides. Ende loslassen oder das Fenster wechseln und prüfen, ob der Filter wieder greift. Debug-Modus, Soundregeln und Chat bleiben unabhängig davon. Die optionale Einstellung `RevealKey=35` unter `[Setting]` entspricht Ende, `RevealKey=0` deaktiviert die Funktion.
+### Mit einer Hand zwischen drei Ansichten wechseln
+
+Auf dem geprüften 1.13c-Client ist der Schalter standardmäßig aktiv. Die **linke Alt-Taste** kurz drücken und wieder loslassen. Die rechte Hand kann an der Maus bleiben.
+
+| Tastendruck | Sichtbare Namen am Boden |
+|---|---|
+| 1. Alt | Alle laut Filter sichtbaren Funde |
+| 2. Alt | Alle Funde einschließlich ausgeblendeter Gegenstände |
+| 3. Alt | Daueranzeige aus, Filter aktiv. Namen beim Überfahren wie gewohnt |
+
+Danach beginnt der Durchlauf von vorn. Die Umschaltung ändert weder Chat- noch Soundregeln. Escape und ein Fensterwechsel setzen die Anzeige zurück. AltGr und Tastenkombinationen schalten nicht weiter.
+
+**Spieltest** — An einer Stelle mit sichtbaren und ausgeblendeten Funden alle drei Ansichten vergleichen. In jeder Ansicht einen Gegenstand anvisieren, laufen und eine Truhe oder Tür anklicken. Die Anzeige nutzt den spielinternen Alt-Modus. Bei Problemen mit der Zielauswahl die Daueranzeige abschalten. Das Verhalten der Maus muss im Spiel geprüft werden.
+
+**Rückfalloption** — In der vorhandenen `d2lootfilter.ini` unter `[Setting]` mit `AltToggle=0` und `/reload` zur bisherigen Alt-Haltefunktion zurückkehren. Mit `AltToggle=1` wieder einschalten. Ohne passende 1.13c-Erkennung bleibt die Alt-Haltefunktion erhalten. Die optionale Taste Ende blendet versteckte Funde zusätzlich für die Dauer des Tastendrucks ein. `RevealKey=0` deaktiviert sie.
+
+### Profile und Neuladen
+
 - **/profile farming** lädt `profiles/farming.filter`. Das Beispiel ergänzt das Itemlevel bei seltenen und einzigartigen Gegenständen. Anschließend wendet es über `Include "../item.filter"` die gewohnten Regeln an. Spätere Namensersetzungen können den Zusatz überschreiben.
 - **/profile** meldet das aktuelle Profil. **/profile default** kehrt zur Basisdatei zurück. Beim nächsten Spielstart gilt wieder der Standard. Profilnamen dürfen aus 1 bis 64 Buchstaben von A bis Z, Ziffern, Unterstrichen oder Bindestrichen bestehen.
 - **/reload** oder **Strg + R** lädt das aktive Profil samt eingebundener Dateien erneut. Auf dem Boden liegende Gegenstände sollen keine erneuten Chatmeldungen auslösen.
