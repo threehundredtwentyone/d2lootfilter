@@ -345,24 +345,31 @@ preserve the current world target so you can still see names on chests,
 doors and exits. A hovered loot label takes priority. Verify both item
 pickup and object interaction in game.
 
-On supported 1.13c clients, one file per character name stores the display
-mode, profile, filter level and ping level. For example, `d2lootfilter-Alex.state`
-sits beside `d2lootfilter.ini` and contains the following settings.
+On supported 1.13c clients, all characters share one `d2lootfilter.state`
+file beside `d2lootfilter.ini`. Each character name has its own section.
 
 ```ini
+[Alex]
 DisplayMode=filtered
 Profile=farming
 FilterLevel=3
 PingLevel=0
+
+[Blair]
+DisplayMode=all
+Profile=default
+FilterLevel=1
+PingLevel=4
 ```
 
-Older character files retain their mode and profile. Missing levels use the
-INI defaults. The next mode, profile or level change saves all four values.
-The old shared `d2lootfilter.state` file is ignored. Back up character files
-before upgrading if you plan to switch back to an older DLL.
+The first successful load for a character creates a missing section. The
+filter imports that character's old file (for example, `d2lootfilter-Alex.state`)
+and uses the INI defaults for missing levels. Existing sections take priority.
+Old individual files remain untouched. A legacy global mode in
+`d2lootfilter.state` becomes a comment when the file is updated.
 
-The game reports the display mode once on entry and after each toggle.
-The German messages use Aus (off), Gefiltert (filtered) and Alle (all).
+The game reports `DisplayMode: Off`, `DisplayMode: Filtered` or
+`DisplayMode: All` once on entry and after each toggle.
 
 Escape suspends labels so the game can close a panel or open the game menu
 on the first press. The selected mode resumes after the menu closes. Focus

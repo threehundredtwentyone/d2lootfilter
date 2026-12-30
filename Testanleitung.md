@@ -14,7 +14,7 @@ Der lokale Branch `test/filter-workflow` enthält eine Win32-Testversion. Die au
 
 Unter **Esc → Optionen → Steuerung** die Aktion **Gegenstände anzeigen** (englisch **Show Items**) suchen. In einem der beiden Felder die gewünschte Tastaturtaste eintragen und die Änderungen übernehmen. Soll die linke Alt-Taste weiterhin funktionieren, ihre Belegung im anderen Feld stehen lassen. Die Änderung gilt direkt für den aktuellen Charakter. Ein Neustart oder `/reload` ist dafür nicht nötig.
 
-Die gewählte Taste kurz drücken und wieder loslassen. Beide Tasten schalten dieselbe Anzeige weiter. Ausgehend von „Aus“ ist die Reihenfolge wie folgt.
+Die gewählte Taste kurz drücken und wieder loslassen. Beide Tasten schalten dieselbe Anzeige weiter. Ausgehend von „Off“ ist die Reihenfolge wie folgt.
 
 | Tastendruck | Sichtbare Namen am Boden |
 |---|---|
@@ -24,30 +24,37 @@ Die gewählte Taste kurz drücken und wieder loslassen. Beide Tasten schalten di
 
 Danach beginnt der Durchlauf von vorn. Wenn du beide Felder leerst, ist der Umschalter unbelegt. Wenn du Ende als Umschalter verwendest, entfällt das temporäre Einblenden über dieselbe Taste. Die Umschaltung ändert weder Chat- noch Soundregeln. AltGr und Tastenkombinationen schalten nicht weiter.
 
-**Anzeige im Spiel** — Beim Betreten eines Spiels und nach jedem Umschalten meldet der Filter die aktuelle Anzeigestufe „Aus“, „Gefiltert“ oder „Alle“. Beim ersten Start mit einem neuen Charakter ist die Daueranzeige aus. Ein Profilwechsel, Alt-Tab und das kurzzeitige Einblenden mit Ende ändern die Stufe nicht. `AltToggle=0` setzt die gespeicherte Stufe nur aus.
+**Anzeige im Spiel** — Beim Betreten eines Spiels und nach jedem Umschalten erscheint eine der Meldungen `DisplayMode: Off`, `DisplayMode: Filtered` oder `DisplayMode: All`. Beim ersten Start mit einem neuen Charakter ist die Daueranzeige aus. Ein Profilwechsel, Alt-Tab und das kurzzeitige Einblenden mit Ende ändern die Auswahl nicht. `AltToggle=0` setzt die gespeicherte Stufe nur aus.
 
-**Eine Datei pro Charakter** — Anzeigestufe, Profil, Filterlevel und Pinglevel stehen zusammen neben `d2lootfilter.ini`, zum Beispiel in `d2lootfilter-Alex.state`.
+**Eine gemeinsame Datei für alle Charaktere** — Neben `d2lootfilter.ini` liegt die Datei `d2lootfilter.state`. Jeder Charaktername hat darin einen eigenen Abschnitt für Anzeige, Profil, Filterlevel und Pinglevel.
 
 ```ini
+[Alex]
 DisplayMode=filtered
 Profile=farming
 FilterLevel=3
 PingLevel=0
+
+[Blair]
+DisplayMode=all
+Profile=default
+FilterLevel=1
+PingLevel=4
 ```
 
-Der Filter liest ältere Charakterdateien weiter. Fehlende Level übernimmt er aus der INI. Beim nächsten Umschalten, bei erfolgreicher Profilwahl oder beim Setzen eines Levels schreibt er alle vier Werte in die persönliche Datei. Gleichnamige Charaktere im selben Einstellungsordner teilen sich die Datei. Die frühere gemeinsame `d2lootfilter.state` bleibt unberührt. Wer eine ältere Test-DLL erneut verwenden möchte, sollte die persönlichen Dateien vor dem Update sichern, da ältere DLLs das neue Format nicht kennen.
+**Umstieg** — Beim ersten erfolgreichen Laden eines Charakters legt der Filter dessen Abschnitt an. Dabei übernimmt er vorhandene Einstellungen aus der bisherigen Einzeldatei, etwa `d2lootfilter-Alex.state`. Fehlende Level kommen aus der INI. Ein vorhandener Abschnitt hat Vorrang. Die alten Einzeldateien bleiben als Sicherung erhalten. Eine frühere globale Anzeigestufe in `d2lootfilter.state` bleibt als Kommentar erhalten. Gleichnamige Charaktere im selben Ordner teilen sich einen Abschnitt.
 
 **Spieltest für Level und Meldungen** — Mit Charakter A `/fl 3` und `/pl 0` setzen, mit B `/fl 1` und `/pl 4`. Nach dem Neustart bei beiden die Level in der Lademeldung prüfen. Mit demselben Charakter noch ein Spiel starten. Die Anzeigestufe soll einmal beim Spielbeitritt und nach jedem Wechsel erscheinen. Ein `/reload` oder ein Händlerbesuch soll keine zusätzliche Meldung zur Anzeigestufe auslösen.
 
-**Spieltest für Escape** — In der freien Spielwelt ohne offene Seitenfenster einmal Escape drücken. Das Spielmenü soll sich sofort öffnen. Die Bodenanzeige pausiert. Das Menü einmal mit Escape, beim nächsten Versuch per Maus schließen. Die gewählte Stufe soll jeweils zurückkehren. Dies in „Aus“, „Gefiltert“ und „Alle“ testen. Bei geöffnetem Inventar schließt Escape zuerst das Inventar.
+**Spieltest für Escape** — In der freien Spielwelt ohne offene Seitenfenster einmal Escape drücken. Das Spielmenü soll sich sofort öffnen. Die Bodenanzeige pausiert. Das Menü einmal mit Escape, beim nächsten Versuch per Maus schließen. Die gewählte Stufe soll jeweils zurückkehren. Dies in „Off“, „Filtered“ und „All“ testen. Bei geöffnetem Inventar schließt Escape zuerst das Inventar.
 
-**Spieltest für den Charakterwechsel** — Mit Charakter A „Gefiltert“ wählen und über „Speichern und Beenden“ zum Auswahlbildschirm zurückkehren. Mit Charakter B „Alle“ wählen. Zurück zu A wechseln und prüfen, ob wieder „Gefiltert“ aktiv ist. Nach einem vollständigen Neustart mit B prüfen, ob auch die ausgeblendeten Funde sichtbar sind.
+**Spieltest für den Charakterwechsel** — Mit Charakter A „Filtered“ wählen und über „Speichern und Beenden“ zum Auswahlbildschirm zurückkehren. Mit Charakter B „All“ wählen. Zurück zu A wechseln und prüfen, ob wieder „Filtered“ aktiv ist. Nach einem vollständigen Neustart mit B prüfen, ob auch die ausgeblendeten Funde sichtbar sind.
 
-**Spieltest für die Belegung** — Zum Beispiel die Leertaste und Alt eintragen. Mit der Leertaste auf „Gefiltert“ und mit Alt auf „Alle“ wechseln. Dann Alt aus der Belegung entfernen und prüfen, dass nur noch die Leertaste umschaltet. Ein Leerzeichen im Chat soll die Stufe unverändert lassen.
+**Spieltest für die Belegung** — Zum Beispiel die Leertaste und Alt eintragen. Mit der Leertaste auf „Filtered“ und mit Alt auf „All“ wechseln. Dann Alt aus der Belegung entfernen und prüfen, dass nur noch die Leertaste umschaltet. Ein Leerzeichen im Chat soll die Stufe unverändert lassen.
 
 **Inventar und Händler** — Ist nur das Inventar geöffnet, bleiben links die Bodennamen gemäß der gewählten Alt-Stufe sichtbar. Rechts kannst du die Tooltips deiner Ausrüstung und der Gegenstände im Rucksack lesen. Mit der gewählten Taste kannst du die Stufe auch bei offenem Inventar wechseln. Beim Händler, an der Truhe und in anderen Seitenfenstern pausiert die Bodenanzeige. Das gilt auch, wenn der Filter das Inventar nicht sicher erkennt. Beim Schließen der Fenster bleibt die Auswahl erhalten, auch mit Escape.
 
-**Spieltest für Tooltips** — Lege einen sichtbaren und einen vom Filter ausgeblendeten Gegenstand auf den Boden. Öffne das Inventar und halte die Maus über einen Gegenstand im Rucksack. Schalte mit der gewählten Taste von „Aus“ über „Gefiltert“ und „Alle“ zurück zu „Aus“. Links sollten nacheinander ein Name, beide Namen und dann keine dauerhaften Namen erscheinen. Der Tooltip soll dabei sichtbar bleiben und beim Wechsel zu einem Ausrüstungsteil mitwechseln. Prüfe in beiden aktiven Stufen auch die Tooltips beim Händler und an der Truhe. Schließe die Fenster einmal mit Escape und einmal per Mausklick. Danach sollte die jeweils gewählte Stufe wieder sichtbar sein.
+**Spieltest für Tooltips** — Lege einen sichtbaren und einen vom Filter ausgeblendeten Gegenstand auf den Boden. Öffne das Inventar und halte die Maus über einen Gegenstand im Rucksack. Schalte mit der gewählten Taste von „Off“ über „Filtered“ und „All“ zurück zu „Off“. Links sollten nacheinander ein Name, beide Namen und dann keine dauerhaften Namen erscheinen. Der Tooltip soll dabei sichtbar bleiben und beim Wechsel zu einem Ausrüstungsteil mitwechseln. Prüfe in beiden aktiven Stufen auch die Tooltips beim Händler und an der Truhe. Schließe die Fenster einmal mit Escape und einmal per Mausklick. Danach sollte die jeweils gewählte Stufe wieder sichtbar sein.
 
 **Spieltest für Objektnamen** — Den Mauszeiger auf eine Truhe, Tür oder einen Gebietsausgang stellen, dessen Name bei ausgeschalteter Daueranzeige erscheint. Die gewählte Taste dreimal einzeln drücken und jeweils loslassen. Der Objektname soll in allen drei Ansichten sichtbar bleiben. In beiden Daueransichten die Maus vom Objekt wegbewegen und erneut darauf zeigen. Der Name soll verschwinden und wieder erscheinen. Ein direkt anvisierter Itemname hat Vorrang. Zusätzlich das Anklicken von Objekt und Item prüfen. Dieser Praxistest steht noch aus.
 

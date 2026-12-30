@@ -128,9 +128,9 @@ static CharacterState selection;
 static const Unit* announcedPlayer = nullptr;
 
 static void AnnounceLabelMode() {
-	const auto* text = labelMode == LabelMode::Filtered ? L"Gefiltert" :
-		labelMode == LabelMode::All ? L"Alle" : L"Aus";
-	INFO_LOG(std::format(L"Anzeigestufe: {}", text));
+	const auto* text = labelMode == LabelMode::Filtered ? L"Filtered" :
+		labelMode == LabelMode::All ? L"All" : L"Off";
+	INFO_LOG(std::format(L"DisplayMode: {}", text));
 }
 
 static std::optional<int32_t> ParseLevel(std::string_view text) {
@@ -141,26 +141,71 @@ static std::optional<int32_t> ParseLevel(std::string_view text) {
 	return level;
 }
 
-// Keep the old shared file untouched. Escape nonstandard name bytes so even
-// modded character names cannot introduce path separators or drive letters.
-static std::wstring CharacterStateFile() {
-	std::wstring file = L"d2lootfilter-";
+static constexpr wchar_t stateFile[] = L"d2lootfilter.state";
+
+// Use the same escaping as older per-character filenames. A modded name
+// cannot introduce a path separator or an extra section header.
+static std::string CharacterKey() {
+	std::string key;
 	for (unsigned char c : selection.name) {
 		if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-			(c >= '0' && c <= '9') || c == '_' || c == '-') file += c;
-		else file += std::format(L"%{:02X}", c);
+			(c >= '0' && c <= '9') || c == '_' || c == '-') key += c;
+		else key += std::format("%{:02X}", c);
 	}
-	return file + L".state";
+	return key;
 }
 
-static void ReadCharacterState(std::string_view name) {
-	selection = { std::string(name) };
-	if (name.empty()) return;
-	std::ifstream file(CharacterStateFile().c_str(), std::ios::binary);
-	char data[256]{};
-	file.read(data, sizeof(data));
-	if (!file.eof() || file.bad()) return;
-	std::string_view remaining(data, static_cast<size_t>(file.gcount()));
+static std::string_view TrimState(std::string_view text) {
+	const auto first = text.find_first_not_of(" \t\r\n");
+	if (first == text.npos) return {};
+	return text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
+}
+
+// Only the current section is replaced. Preserve every other character's
+// bytes, including values introduced by a different version of the filter.
+struct CharacterFile {
+	std::string text;
+	size_t begin = std::string::npos;
+	size_t end = 0;
+
+	bool Read(std::string_view key) {
+		if (GetFileAttributesW(stateFile) == INVALID_FILE_ATTRIBUTES)
+			return GetLastError() == ERROR_FILE_NOT_FOUND;
+		std::ifstream file(stateFile, std::ios::binary | std::ios::ate);
+		const auto size = file.tellg();
+		if (size < 0 || size > 4 * 1024 * 1024) return false;
+		text.resize(static_cast<size_t>(size));
+		file.seekg(0);
+		if (!file.read(text.data(), text.size()) || text.find('\0') != text.npos) return false;
+
+		const auto old = TrimState(text);
+		if (old == "off" || old == "filtered" || old == "all")
+			text = std::format("; Previous global DisplayMode={}\n", old);
+
+		bool inSection = false;
+		bool inTarget = false;
+		for (size_t pos = text.starts_with("\xEF\xBB\xBF") ? 3 : 0; pos < text.size();) {
+			const auto start = pos;
+			const auto newline = text.find('\n', pos);
+			pos = newline == text.npos ? text.size() : newline + 1;
+			const auto line = TrimState(std::string_view(text).substr(start, pos - start));
+			if (line.empty() || line.front() == ';' || line.front() == '#') continue;
+			if (line.front() == '[') {
+				if (line.size() < 3 || line.back() != ']') return false;
+				inSection = true;
+				inTarget = TrimState(line.substr(1, line.size() - 2)) == key;
+				if (inTarget) {
+					if (begin != text.npos) return false; // ambiguous duplicate
+					begin = end = pos;
+				}
+			} else if (!inSection) return false;
+			else if (inTarget) end = pos; // preserve trailing comments and blank lines
+		}
+		return true;
+	}
+};
+
+static void ParseCharacterState(std::string_view remaining, bool legacy) {
 	auto readLine = [&]() {
 		auto line = remaining.substr(0, remaining.find('\n'));
 		remaining.remove_prefix(line.size());
@@ -173,7 +218,7 @@ static void ReadCharacterState(std::string_view name) {
 		else if (mode == "all") selection.mode = LabelMode::All;
 	};
 	// Legacy files contain a bare mode and optionally a profile on line two.
-	if (remaining.find('=') == remaining.npos) {
+	if (legacy && remaining.find('=') == remaining.npos) {
 		readMode(readLine());
 		const auto profile = readLine();
 		if (Configuration::ValidProfile(profile)) selection.profile = profile;
@@ -183,8 +228,8 @@ static void ReadCharacterState(std::string_view name) {
 		const auto line = readLine();
 		const auto split = line.find('=');
 		if (split == line.npos) continue;
-		const auto key = line.substr(0, split);
-		const auto value = line.substr(split + 1);
+		const auto key = TrimState(line.substr(0, split));
+		const auto value = TrimState(line.substr(split + 1));
 		if (key == "DisplayMode") readMode(value);
 		else if (key == "Profile" && Configuration::ValidProfile(value)) selection.profile = value;
 		else if (key == "FilterLevel") selection.filterLevel = ParseLevel(value);
@@ -192,20 +237,76 @@ static void ReadCharacterState(std::string_view name) {
 	}
 }
 
-static bool SaveCharacterState() {
+// Return true only when a new section should be created after the filter
+// loads and the INI defaults for missing levels are known.
+static bool ReadCharacterState(std::string_view name) {
+	selection = { std::string(name) };
+	if (name.empty()) return false;
+	const auto key = CharacterKey();
+	CharacterFile shared;
+	if (!shared.Read(key)) {
+		ERROR_LOG(L"Cannot read d2lootfilter.state. Using defaults.");
+		return false;
+	}
+	if (shared.begin != shared.text.npos) {
+		ParseCharacterState(std::string_view(shared.text).substr(shared.begin, shared.end - shared.begin), false);
+		return false;
+	}
+
+	const auto path = "d2lootfilter-" + key + ".state";
+	if (GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES) {
+		std::ifstream legacy(path, std::ios::binary);
+		char data[256]{};
+		legacy.read(data, sizeof(data));
+		if (!legacy.eof() || legacy.bad()) {
+			ERROR_LOG(L"Cannot import old character settings. Using defaults.");
+			return false;
+		}
+		ParseCharacterState({ data, static_cast<size_t>(legacy.gcount()) }, true);
+	} else if (GetLastError() != ERROR_FILE_NOT_FOUND) return false;
+	return true;
+}
+
+// Serialize read/modify/replace across multiple local PlugY instances.
+struct CharacterWriteLock {
+	HANDLE handle = CreateMutexW(nullptr, FALSE, L"Local\\D2LootFilter.CharacterState");
+	DWORD result = handle ? WaitForSingleObject(handle, 100) : WAIT_FAILED;
+	bool acquired() const { return result == WAIT_OBJECT_0 || result == WAIT_ABANDONED; }
+	~CharacterWriteLock() {
+		if (acquired()) ReleaseMutex(handle);
+		if (handle) CloseHandle(handle);
+	}
+};
+
+static bool SaveCharacterState(bool createOnly = false) {
 	if (selection.name.empty()) return false;
+	const auto key = CharacterKey();
+	CharacterWriteLock lock;
+	CharacterFile shared;
+	if (!lock.acquired() || !shared.Read(key)) return false;
+	if (shared.begin == shared.text.npos) {
+		if (!shared.text.empty() && shared.text.back() != '\n') shared.text += '\n';
+		if (!shared.text.empty()) shared.text += '\n';
+		shared.text += "[" + key + "]\n";
+		shared.begin = shared.end = shared.text.size();
+	} else if (createOnly) return true;
+
 	const auto mode = selection.mode;
-	// Replace only a complete file, on the same volume. PlugY may unload us
-	// at shutdown, so save at selection time and keep DllMain free of I/O.
+	const auto settings = std::format("DisplayMode={}\nProfile={}\nFilterLevel={}\nPingLevel={}\n",
+		mode == LabelMode::Filtered ? "filtered" : mode == LabelMode::All ? "all" : "off",
+		selection.profile, ItemFilter::FilterLevel(), ItemFilter::PingLevel());
+	// A manually added section may end right after the closing bracket.
+	const bool needsNewline = shared.begin && shared.text[shared.begin - 1] != '\n';
+	const bool followed = shared.end < shared.text.size() && shared.text[shared.end] == '[';
+	shared.text.replace(shared.begin, shared.end - shared.begin,
+		(needsNewline ? "\n" : "") + settings + (followed ? "\n" : ""));
+
 	wchar_t temp[MAX_PATH];
 	if (!GetTempFileNameW(L".", L"d2l", 0, temp)) return false;
 	std::ofstream file(temp, std::ios::binary);
-	file << "DisplayMode=" << (mode == LabelMode::Filtered ? "filtered" : mode == LabelMode::All ? "all" : "off")
-		<< "\nProfile=" << selection.profile
-		<< "\nFilterLevel=" << ItemFilter::FilterLevel()
-		<< "\nPingLevel=" << ItemFilter::PingLevel() << '\n';
+	file << shared.text;
 	file.close();
-	if (file && MoveFileExW(temp, CharacterStateFile().c_str(), MOVEFILE_REPLACE_EXISTING)) {
+	if (file && MoveFileExW(temp, stateFile, MOVEFILE_REPLACE_EXISTING)) {
 		selection.filterLevel = ItemFilter::FilterLevel();
 		selection.pingLevel = ItemFilter::PingLevel();
 		return true;
@@ -507,13 +608,17 @@ void ItemFilter::SyncCharacter() {
 	if (selection.name == current) return;
 
 	announcedPlayer = nullptr;
-	ReadCharacterState(current);
+	const bool createSection = ReadCharacterState(current);
 	pendingLabelKey = 0;
 	heldRevealKey = 0;
 	m_Config.Deactivate();
-	if (ReloadFilter(selection.profile)) return;
 	// Keep the saved choice intact so a missing file can be restored.
-	if (selection.profile != "default" && ReloadFilter("default")) return;
+	if (ReloadFilter(selection.profile) || (selection.profile != "default" && ReloadFilter("default"))) {
+		if (createSection && !SaveCharacterState(true)) {
+			ERROR_LOG(L"Cannot add character to d2lootfilter.state. Previous files kept.");
+		}
+		return;
+	}
 	muteHiddenDrops = false;
 	SetDisplay(LabelMode::Off, 0);
 	RefreshLiveItems();

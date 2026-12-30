@@ -57,7 +57,7 @@ static uint32_t __stdcall statValue(const Unit* u, Stat stat, uint16_t) {
 static void __stdcall report(const wchar_t* text, TextColor color) {
     if (color == TextColor::YELLOW) {
         lastStatus = text;
-        if (lastStatus.starts_with(L"Anzeigestufe: ")) labelMessages.push_back(lastStatus);
+        if (lastStatus.starts_with(L"DisplayMode: ")) labelMessages.push_back(lastStatus);
         return;
     }
     lastError = text;
@@ -453,6 +453,7 @@ static void testAltCycle() {
     BOOL chat = FALSE, menu = FALSE;
     uint32_t inputMode = 0;
     std::filesystem::remove("d2lootfilter-TestHero.state");
+    std::filesystem::remove("d2lootfilter.state");
     D2CLIENT_LabelKeys = { keys, &chat, &menu, &inputMode, "TestHero" };
     auto& first = keys[72];
     auto& second = keys[73];
@@ -764,7 +765,7 @@ static void testExampleFilter(ItemDataTbl& items, const char* extra) {
 }
 
 static void testProfileRestart(std::string_view step) {
-    constexpr auto state = "d2lootfilter-Alex.state";
+    constexpr auto state = "d2lootfilter.state";
     auto command = [](std::string value) { assert(!ItemFilter::CallCommand(value.data())); };
     auto expect = [&](const char* character, std::wstring_view profile, bool labels, bool hidden) {
         D2CLIENT_LabelKeys.character = character;
@@ -782,7 +783,8 @@ static void testProfileRestart(std::string_view step) {
         std::filesystem::create_directories("profiles");
         std::ofstream("profiles/farm.filter") << "Show\n SetName Farming\n";
         std::ofstream("profiles/strict.filter") << "Hide\n";
-        std::ofstream(state) << "filtered"; // pre-profile format
+        std::filesystem::remove(state);
+        std::ofstream("d2lootfilter-Alex.state") << "filtered"; // pre-profile format
         std::filesystem::remove("d2lootfilter-Blair.state");
         expect("Alex", L"default", true, true);
         command("/profile farm");
@@ -853,9 +855,10 @@ static void testLevelRestart(bool first) {
         std::ifstream f(path, std::ios::binary);
         return std::string(std::istreambuf_iterator<char>(f), {});
     };
-    constexpr auto state = "d2lootfilter-Alex.state";
+    constexpr auto state = "d2lootfilter.state";
     if (first) {
-        std::ofstream(state) << "filtered\nfarm";
+        std::filesystem::remove(state);
+        std::ofstream("d2lootfilter-Alex.state") << "filtered\nfarm";
         std::filesystem::remove("d2lootfilter-Blair.state");
     }
     std::filesystem::create_directories("profiles");
@@ -873,7 +876,7 @@ static void testLevelRestart(bool first) {
     D2COMMON_UNITS_FreeUnit = freePlayer;
     if (first) {
         expect("Alex", 3, 4);
-        assert(labelMessages.size() == 1 && labelMessages.back() == L"Anzeigestufe: Gefiltert");
+        assert(labelMessages.size() == 1 && labelMessages.back() == L"DisplayMode: Filtered");
         assert(ITEM_ACTIONS.at(99).bChatAlert);
         command("/pl 0");
         assert(!ITEM_ACTIONS.at(99).bChatAlert);
@@ -891,18 +894,23 @@ static void testLevelRestart(bool first) {
             ItemFilter::DrawGameUI();
             assert(labelMessages.size() == before + 1 && labelMessages.back() == expected);
         };
-        tap(L"Anzeigestufe: Alle");
-        tap(L"Anzeigestufe: Aus");
-        tap(L"Anzeigestufe: Gefiltert");
+        tap(L"DisplayMode: All");
+        tap(L"DisplayMode: Off");
+        tap(L"DisplayMode: Filtered");
         expect("Blair", 3, 4);
-        assert(labelMessages.size() == 5 && labelMessages.back() == L"Anzeigestufe: Aus");
+        assert(labelMessages.size() == 5 && labelMessages.back() == L"DisplayMode: Off");
         command("/fl 0");
         command("/pinglevel 9");
         command("/profile farm");
         expect("Blair", 0, 9);
         assert(labelMessages.size() == 5 && ITEM_ACTIONS.at(99).bChatAlert);
         expect("Alex", 7, 0);
-        assert(contents(state) == "DisplayMode=filtered\nProfile=farm\nFilterLevel=7\nPingLevel=0\n");
+        assert(contents(state) == "[Alex]\nDisplayMode=filtered\nProfile=farm\nFilterLevel=7\nPingLevel=0\n\n"
+            "[Blair]\nDisplayMode=off\nProfile=farm\nFilterLevel=0\nPingLevel=9\n");
+        assert(!std::filesystem::exists("d2lootfilter-Blair.state"));
+        std::string legacy;
+        std::getline(std::ifstream("d2lootfilter-Alex.state"), legacy);
+        assert(legacy == "filtered");
         assert(!errors);
     } else {
         expect("Alex", 7, 0);
@@ -921,7 +929,7 @@ static void testLevelRestart(bool first) {
         // Same address, same character, new game without an intervening UI frame.
         ItemFilter::UNITS_FreeUnit(&player);
         expect("Alex", 7, 0);
-        assert(labelMessages.size() == 2 && labelMessages.back() == L"Anzeigestufe: Gefiltert");
+        assert(labelMessages.size() == 2 && labelMessages.back() == L"DisplayMode: Filtered");
         HANDLE lock = CreateFileA(state, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
         assert(lock != INVALID_HANDLE_VALUE);
         command("/fl 2");
@@ -935,21 +943,47 @@ static void testLevelRestart(bool first) {
         std::ofstream("d2lootfilter-Casey.state") <<
             "DisplayMode=all\nProfile=farm\nFilterLevel=-1\nPingLevel=2\n";
         expect("Casey", 3, 2);
-        assert(labelMessages.back() == L"Anzeigestufe: Alle");
+        assert(labelMessages.back() == L"DisplayMode: All");
         std::wcout << L"Personal levels, legacy defaults, restart, live rules and display messages passed" << std::endl;
+
+        // Another instance adds a section after our last read. A local change
+        // must preserve the new entry and all previously imported settings.
+        const std::string other = "\r\n[AlexII]\r\nDisplayMode=off\r\nProfile=default\r\n"
+            "FilterLevel=9\r\nPingLevel=8\r\nFutureKey=keep";
+        std::ofstream(state, std::ios::binary | std::ios::app) << other;
+        command("/fl 5");
+        assert(contents(state).ends_with(other));
+        expect("AlexII", 9, 8);
+        expect("Alex", 7, 0);
+        command("/pl 6");
+        expect("Blair", 0, 9);
+        expect("Casey", 5, 2);
+        expect("Alex", 7, 6);
+        assert(contents(state).ends_with(other));
+        assert(contents(state).find("[Alex]\n") == 0);
+        const auto good = contents(state);
+        for (const auto* bad : {"\n[Alex]\nFilterLevel=1\n", "\n[Unknown\nPingLevel=0\n"}) {
+            std::ofstream(state, std::ios::binary) << good << bad;
+            const auto before = errors;
+            command("/pl 4");
+            assert(errors == before + 1 && ItemFilter::PingLevel() == 6);
+            assert(contents(state) == good + bad);
+        }
+        std::ofstream(state, std::ios::binary) << good;
+        std::wcout << L"Shared state import, section isolation and malformed-file protection passed" << std::endl;
     }
 }
 
 // run.cmd launches a fresh process for every step in an isolated directory.
 static void testLabelRestart(std::string_view step) {
-    constexpr auto state = "d2lootfilter-Alex.state";
+    constexpr auto state = "d2lootfilter.state";
     if (step == "initial") {
-        std::filesystem::remove(state);
+        std::filesystem::remove("d2lootfilter-Alex.state");
         std::filesystem::remove("d2lootfilter-Blair.state");
-        std::ofstream("d2lootfilter.state") << "all"; // old shared value must not leak
+        std::ofstream(state) << "all"; // old shared value must not leak
     }
     D2CLIENT_LabelKeys.character = "Alex";
-    if (step == "invalid") std::ofstream(state) << "all-invalid";
+    if (step == "invalid") std::ofstream(state) << "[Alex]\nDisplayMode=all-invalid\n";
     const bool disabled = step == "disabled" || step == "profile-disabled";
     std::ofstream("d2lootfilter.ini") << "[Setting]\nAltToggle=" << !disabled << "\n";
     std::ofstream("item.filter") << "Hide\n";
@@ -982,8 +1016,10 @@ static void testLabelRestart(std::string_view step) {
         D2CLIENT_LabelKeys.character = "Blair";
         expect(true, true);
         std::string old;
-        std::ifstream("d2lootfilter.state") >> old;
-        assert(old == "all");
+        std::getline(std::ifstream(state), old);
+        assert(old == "; Previous global DisplayMode=all");
+        assert(!std::filesystem::exists("d2lootfilter-Alex.state"));
+        assert(!std::filesystem::exists("d2lootfilter-Blair.state"));
         return;
     }
     if (step == "filtered") {
@@ -1005,7 +1041,7 @@ static void testLabelRestart(std::string_view step) {
         D2CLIENT_LabelKeys.character = "Alex";
         expect(true, false);
     }
-    if (step == "initial") assert(!std::filesystem::exists(state));
+    if (step == "initial") assert(std::filesystem::exists(state));
     HANDLE lock = INVALID_HANDLE_VALUE;
     if (step == "locked") {
         lock = CreateFileA(state, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
