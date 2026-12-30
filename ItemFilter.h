@@ -14,6 +14,9 @@ private:
 
 	ItemFilter();
 	static void SyncCharacter();
+	static void ApplyCharacterSettings();
+	static void ShowFilterStatus();
+	static void ResetCharacterFilter();
 	static void RefreshLiveItems();
 
 	inline static bool DebugFlag = false;

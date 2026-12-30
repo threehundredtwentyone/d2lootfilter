@@ -259,7 +259,7 @@ void Configuration::Deactivate() {
 	GlobalStyles.clear();
 }
 
-bool Configuration::LoadSettings(std::string_view profile) {
+bool Configuration::LoadSettings(std::string_view profile, bool (*beforeCommit)(const Settings&)) {
 	if (!ItemFilter::IsTxtDataLoaded()) return false;
 	attempted = true;
 	FilterReader reader;
@@ -281,6 +281,11 @@ bool Configuration::LoadSettings(std::string_view profile) {
 		reader.ValidateStyles();
 
 		IndexInventoryItems();
+		// A reset must persist the validated defaults before replacing live rules.
+		if (beforeCommit) {
+			reader.location = L"d2lootfilter.state";
+			if (!beforeCommit(next)) return reject(L"Cannot save character defaults");
+		}
 		GlobalRules.swap(reader.rules);
 		GlobalStyles.swap(reader.styles);
 		sources.swap(reader.sources);

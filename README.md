@@ -368,8 +368,19 @@ and uses the INI defaults for missing levels. Existing sections take priority.
 Old individual files remain untouched. A legacy global mode in
 `d2lootfilter.state` becomes a comment when the file is updated.
 
-The game reports `DisplayMode: Off`, `DisplayMode: Filtered` or
-`DisplayMode: All` once on entry and after each toggle.
+On entry, a single message reports the active settings, for example
+`Profile: farming | FilterLevel: 3 | PingLevel: 0 | DisplayMode: Filtered`.
+If the base filter was loaded as a fallback, the message shows `default`.
+Toggling the display still reports only `DisplayMode: Off`,
+`DisplayMode: Filtered` or `DisplayMode: All`.
+
+Deleting a character leaves its section in place. A new character with the
+same name inherits those settings. To start fresh, enter `/resetfilter`
+while playing that character. It sets the profile to `default`, restores
+both levels from `d2lootfilter.ini` and turns the display off. Keeping the
+section prevents a legacy file from being imported again. Other names,
+profiles and game saves are untouched. If the base filter fails validation
+or the state file cannot be updated, the current settings stay active.
 
 Escape suspends labels so the game can close a panel or open the game menu
 on the first press. The selected mode resumes after the menu closes. Focus
@@ -450,6 +461,7 @@ The filter has a few in-game commands for changing settings.
 |-|-|
 | `/reload` | Validates and reloads the active profile. |
 | `/profile` | Shows the active profile. |
+| `/resetfilter` | Restore the four default settings for the current character name. |
 | `/profile <name>` | Loads a profile or returns to the base filter with `/profile default`. |
 | `/mutedrops` | Toggles muting hidden drops until the next `/reload`, `/pl`, `/pinglevel` or restart. Reports the number muted. 1.13c only. |
 | `/stackcheck` | Reports inventory updates and ground key, scroll or potion visibility. See [Live inventory filters](#live-inventory-filters). |

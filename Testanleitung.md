@@ -24,7 +24,11 @@ Die gewählte Taste kurz drücken und wieder loslassen. Beide Tasten schalten di
 
 Danach beginnt der Durchlauf von vorn. Wenn du beide Felder leerst, ist der Umschalter unbelegt. Wenn du Ende als Umschalter verwendest, entfällt das temporäre Einblenden über dieselbe Taste. Die Umschaltung ändert weder Chat- noch Soundregeln. AltGr und Tastenkombinationen schalten nicht weiter.
 
-**Anzeige im Spiel** — Beim Betreten eines Spiels und nach jedem Umschalten erscheint eine der Meldungen `DisplayMode: Off`, `DisplayMode: Filtered` oder `DisplayMode: All`. Beim ersten Start mit einem neuen Charakter ist die Daueranzeige aus. Ein Profilwechsel, Alt-Tab und das kurzzeitige Einblenden mit Ende ändern die Auswahl nicht. `AltToggle=0` setzt die gespeicherte Stufe nur aus.
+**Anzeige im Spiel** — Beim Betreten eines Spiels zeigt eine einzige Meldung das aktive Profil, beide Level und die Anzeigestufe an.
+
+`Profile: farming | FilterLevel: 3 | PingLevel: 0 | DisplayMode: Filtered`
+
+Nach dem Umschalten erscheint nur `DisplayMode: Off`, `DisplayMode: Filtered` oder `DisplayMode: All`. Ohne gespeicherte Einstellungen ist die Daueranzeige aus. Ein Profilwechsel, Alt-Tab und das kurzzeitige Einblenden mit Ende ändern die Auswahl nicht. `AltToggle=0` setzt die gespeicherte Stufe nur aus.
 
 **Eine gemeinsame Datei für alle Charaktere** — Neben `d2lootfilter.ini` liegt die Datei `d2lootfilter.state`. Jeder Charaktername hat darin einen eigenen Abschnitt für Anzeige, Profil, Filterlevel und Pinglevel.
 
@@ -44,7 +48,9 @@ PingLevel=4
 
 **Umstieg** — Beim ersten erfolgreichen Laden eines Charakters legt der Filter dessen Abschnitt an. Dabei übernimmt er vorhandene Einstellungen aus der bisherigen Einzeldatei, etwa `d2lootfilter-Alex.state`. Fehlende Level kommen aus der INI. Ein vorhandener Abschnitt hat Vorrang. Die alten Einzeldateien bleiben als Sicherung erhalten. Eine frühere globale Anzeigestufe in `d2lootfilter.state` bleibt als Kommentar erhalten. Gleichnamige Charaktere im selben Ordner teilen sich einen Abschnitt.
 
-**Spieltest für Level und Meldungen** — Mit Charakter A `/fl 3` und `/pl 0` setzen, mit B `/fl 1` und `/pl 4`. Nach dem Neustart bei beiden die Level in der Lademeldung prüfen. Mit demselben Charakter noch ein Spiel starten. Die Anzeigestufe soll einmal beim Spielbeitritt und nach jedem Wechsel erscheinen. Ein `/reload` oder ein Händlerbesuch soll keine zusätzliche Meldung zur Anzeigestufe auslösen.
+**Wiederverwendete Namen** — Beim Löschen eines Charakters bleibt sein Abschnitt erhalten. Wer einen neuen Charakter mit demselben Namen anlegt, übernimmt die vier Werte. Mit `/resetfilter` im Spiel setzt du den Abschnitt des aktiven Namens auf `default`, die beiden Level aus `d2lootfilter.ini` und `DisplayMode: Off` zurück. Die neue Statusmeldung bestätigt die Werte. Der Abschnitt bleibt bestehen, damit keine ältere Einzeldatei erneut importiert wird. Andere Namen und Spielstände bleiben unberührt. Bei ungültigem Basisfilter oder einem Schreibfehler bleiben die bisherigen Werte aktiv.
+
+**Spieltest für Level und Meldungen** — Mit Charakter A `/fl 3` und `/pl 0` setzen, mit B `/fl 1` und `/pl 4`. Nach dem Neustart bei beiden die Level in der Lademeldung prüfen. Mit demselben Charakter noch ein Spiel starten. Beim Beitritt soll genau eine gemeinsame Meldung erscheinen, beim Umschalten nur die Anzeigestufe. Ein `/reload` oder ein Händlerbesuch soll keine zusätzliche Meldung zur Anzeigestufe auslösen.
 
 **Spieltest für Escape** — In der freien Spielwelt ohne offene Seitenfenster einmal Escape drücken. Das Spielmenü soll sich sofort öffnen. Die Bodenanzeige pausiert. Das Menü einmal mit Escape, beim nächsten Versuch per Maus schließen. Die gewählte Stufe soll jeweils zurückkehren. Dies in „Off“, „Filtered“ und „All“ testen. Bei geöffnetem Inventar schließt Escape zuerst das Inventar.
 

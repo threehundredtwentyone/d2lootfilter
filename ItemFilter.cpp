@@ -127,10 +127,15 @@ static CharacterState selection;
 // it even if the next game reuses the same address for the same character.
 static const Unit* announcedPlayer = nullptr;
 
-static void AnnounceLabelMode() {
-	const auto* text = labelMode == LabelMode::Filtered ? L"Filtered" :
+static const wchar_t* DisplayModeName() {
+	return labelMode == LabelMode::Filtered ? L"Filtered" :
 		labelMode == LabelMode::All ? L"All" : L"Off";
-	INFO_LOG(std::format(L"DisplayMode: {}", text));
+}
+
+void ItemFilter::ShowFilterStatus() {
+	const auto& profile = m_Config.Profile();
+	INFO_LOG(std::format(L"Profile: {} | FilterLevel: {} | PingLevel: {} | DisplayMode: {}",
+		std::wstring(profile.begin(), profile.end()), FilterLevel(), PingLevel(), DisplayModeName()));
 }
 
 static std::optional<int32_t> ParseLevel(std::string_view text) {
@@ -278,7 +283,7 @@ struct CharacterWriteLock {
 	}
 };
 
-static bool SaveCharacterState(bool createOnly = false) {
+static bool WriteCharacterState(LabelMode mode, std::string_view profile, int filter, int ping, bool createOnly) {
 	if (selection.name.empty()) return false;
 	const auto key = CharacterKey();
 	CharacterWriteLock lock;
@@ -291,10 +296,9 @@ static bool SaveCharacterState(bool createOnly = false) {
 		shared.begin = shared.end = shared.text.size();
 	} else if (createOnly) return true;
 
-	const auto mode = selection.mode;
 	const auto settings = std::format("DisplayMode={}\nProfile={}\nFilterLevel={}\nPingLevel={}\n",
 		mode == LabelMode::Filtered ? "filtered" : mode == LabelMode::All ? "all" : "off",
-		selection.profile, ItemFilter::FilterLevel(), ItemFilter::PingLevel());
+		profile, filter, ping);
 	// A manually added section may end right after the closing bracket.
 	const bool needsNewline = shared.begin && shared.text[shared.begin - 1] != '\n';
 	const bool followed = shared.end < shared.text.size() && shared.text[shared.end] == '[';
@@ -306,13 +310,17 @@ static bool SaveCharacterState(bool createOnly = false) {
 	std::ofstream file(temp, std::ios::binary);
 	file << shared.text;
 	file.close();
-	if (file && MoveFileExW(temp, stateFile, MOVEFILE_REPLACE_EXISTING)) {
-		selection.filterLevel = ItemFilter::FilterLevel();
-		selection.pingLevel = ItemFilter::PingLevel();
-		return true;
-	}
+	if (file && MoveFileExW(temp, stateFile, MOVEFILE_REPLACE_EXISTING)) return true;
 	DeleteFileW(temp);
 	return false;
+}
+
+static bool SaveCharacterState(bool createOnly = false) {
+	if (!WriteCharacterState(selection.mode, selection.profile, ItemFilter::FilterLevel(),
+		ItemFilter::PingLevel(), createOnly)) return false;
+	selection.filterLevel = ItemFilter::FilterLevel();
+	selection.pingLevel = ItemFilter::PingLevel();
+	return true;
 }
 
 static bool PanelOpen() {
@@ -613,7 +621,9 @@ void ItemFilter::SyncCharacter() {
 	heldRevealKey = 0;
 	m_Config.Deactivate();
 	// Keep the saved choice intact so a missing file can be restored.
-	if (ReloadFilter(selection.profile) || (selection.profile != "default" && ReloadFilter("default"))) {
+	// The first player frame prints the combined status, even on fallback.
+	if (LoadSettings(selection.profile) || (selection.profile != "default" && LoadSettings("default"))) {
+		RefreshLiveItems();
 		if (createSection && !SaveCharacterState(true)) {
 			ERROR_LOG(L"Cannot add character to d2lootfilter.state. Previous files kept.");
 		}
@@ -626,6 +636,11 @@ void ItemFilter::SyncCharacter() {
 
 bool ItemFilter::LoadSettings(std::string_view profile) {
 	if (!m_Config.LoadSettings(profile)) return false;
+	ApplyCharacterSettings();
+	return true;
+}
+
+void ItemFilter::ApplyCharacterSettings() {
 	// Apply per-character overrides before evaluating audio and live drops.
 	if (selection.filterLevel) FilterLevel() = *selection.filterLevel;
 	if (selection.pingLevel) PingLevel() = *selection.pingLevel;
@@ -636,7 +651,29 @@ bool ItemFilter::LoadSettings(std::string_view profile) {
 	} else {
 		SetDisplay(selection.mode, heldRevealKey);
 	}
-	return true;
+}
+
+void ItemFilter::ResetCharacterFilter() {
+	if (IsTxtDataLoaded()) SyncCharacter();
+	if (!IsTxtDataLoaded() || selection.name.empty() || !D2CLIENT_LabelKeys.character) {
+		ERROR_LOG(L"No active character to reset.");
+		return;
+	}
+	// Keep an explicit section so an old per-character file cannot be
+	// imported again when the name is reused.
+	if (!m_Config.LoadSettings("default", [](const Settings& defaults) {
+		return WriteCharacterState(LabelMode::Off, defaults.profile,
+			defaults.nFilterLevel, defaults.nPingLevel, false);
+	})) return;
+	selection.mode = LabelMode::Off;
+	selection.profile = "default";
+	selection.filterLevel = FilterLevel();
+	selection.pingLevel = PingLevel();
+	pendingLabelKey = 0;
+	heldRevealKey = 0;
+	ApplyCharacterSettings();
+	RefreshLiveItems();
+	ShowFilterStatus();
 }
 
 void ItemFilter::RunRules(Unit* pItem, const StackTotals* inventory) {
@@ -701,13 +738,17 @@ void __stdcall ItemFilter::DrawGameUI() {
 		if (!PanelOpen() && !D2CLIENT_LabelKeys.Blocked()) announcedPlayer = nullptr;
 	} else {
 		SyncCharacter();
-		if (!m_Config.attempted) ReloadFilter();
+		if (!m_Config.attempted) {
+			// A verified client can draw before its character name is available.
+			if (!D2CLIENT_LabelKeys.character) ReloadFilter();
+			else if (LoadSettings()) RefreshLiveItems();
+		}
 		if (labelMode != LabelMode::Off) SyncGroundLabels();
 		if (D2CLIENT_ShowItems && IsLoaded() && !selection.name.empty()) {
 			const auto* player = D2CLIENT_GetPlayerUnit();
 			if (player && player != announcedPlayer) {
 				announcedPlayer = player;
-				AnnounceLabelMode();
+				ShowFilterStatus();
 			}
 		}
 	}
@@ -1127,6 +1168,11 @@ BOOL __stdcall ItemFilter::CallCommand(char* sCmd) {
 		else { ERROR_LOG(std::wstring(L"Usage: /reload")); }
 		return FALSE;
 	}
+	if (command == "/resetfilter") {
+		if (argument.empty()) ResetCharacterFilter();
+		else { ERROR_LOG(L"Usage: /resetfilter"); }
+		return FALSE;
+	}
 	if (command == "/profile") {
 		if (IsTxtDataLoaded()) SyncCharacter();
 		if (argument.empty()) {
@@ -1345,7 +1391,7 @@ LRESULT ItemFilter::WndProc(HWND hWnd, int msg, WPARAM wParam, LPARAM lParam) {
 			SetDisplay(mode, heldRevealKey);
 			if (changed) {
 				selection.mode = mode;
-				AnnounceLabelMode();
+				INFO_LOG(std::format(L"DisplayMode: {}", DisplayModeName()));
 				if (!SaveCharacterState()) {
 					ERROR_LOG(L"Cannot save character display mode. Selection applies to this session only.");
 				}

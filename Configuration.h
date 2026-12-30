@@ -38,7 +38,7 @@ public:
 	}
 	void Deactivate();
 	bool SaveSettings();
-	bool LoadSettings(std::string_view profile = {});
+	bool LoadSettings(std::string_view profile = {}, bool (*beforeCommit)(const Settings&) = nullptr);
 	std::wstring Source(uint32_t id) const;
 	const std::string& Profile() const { return m_Settings.profile; }
 	bool IsLoaded() { return m_Loaded; }

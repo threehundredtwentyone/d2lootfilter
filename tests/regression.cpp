@@ -10,6 +10,7 @@ static Unit* live = &item;
 static int draws, palette, errors;
 static std::wstring lastStatus, lastError;
 static std::vector<std::wstring> labelMessages;
+static unsigned infoCount;
 static void __stdcall draw(uint32_t, uint32_t, uint32_t, uint32_t, uint8_t color, DrawMode) {
     ++draws;
     palette = color;
@@ -57,7 +58,8 @@ static uint32_t __stdcall statValue(const Unit* u, Stat stat, uint16_t) {
 static void __stdcall report(const wchar_t* text, TextColor color) {
     if (color == TextColor::YELLOW) {
         lastStatus = text;
-        if (lastStatus.starts_with(L"DisplayMode: ")) labelMessages.push_back(lastStatus);
+        ++infoCount;
+        if (lastStatus.find(L"DisplayMode: ") != std::wstring::npos) labelMessages.push_back(lastStatus);
         return;
     }
     lastError = text;
@@ -832,7 +834,10 @@ static void testProfileRestart(std::string_view step) {
         expect("Casey", L"default", true, true);
         assert(!errors);
         std::ofstream("d2lootfilter-Drew.state") << "filtered\nunavailable-profile\n";
+        D2CLIENT_GetPlayerUnit = getPlayer;
         expect("Drew", L"default", true, true);
+        assert(labelMessages.size() == 1 && labelMessages.back() ==
+            L"Profile: default | FilterLevel: 6 | PingLevel: 6 | DisplayMode: Filtered");
         assert(errors == 1 && lastError.find(L"unavailable-profile.filter") != std::wstring::npos);
         expect("Alex", L"farm", false, false);
         HANDLE lock = CreateFileA(state, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
@@ -875,8 +880,16 @@ static void testLevelRestart(bool first) {
     D2CLIENT_GetPlayerUnit = getPlayer;
     D2COMMON_UNITS_FreeUnit = freePlayer;
     if (first) {
+        const auto beforeEntry = infoCount;
+        D2CLIENT_LabelKeys.character = "";
+        ItemFilter::DrawGameUI(); // the name may arrive after the first frame
+        D2CLIENT_GetPlayerUnit = noPlayer;
         expect("Alex", 3, 4);
-        assert(labelMessages.size() == 1 && labelMessages.back() == L"DisplayMode: Filtered");
+        assert(infoCount == beforeEntry);
+        D2CLIENT_GetPlayerUnit = getPlayer;
+        expect("Alex", 3, 4);
+        assert(infoCount == beforeEntry + 1 && labelMessages.size() == 1);
+        assert(lastStatus == L"Profile: farm | FilterLevel: 3 | PingLevel: 4 | DisplayMode: Filtered");
         assert(ITEM_ACTIONS.at(99).bChatAlert);
         command("/pl 0");
         assert(!ITEM_ACTIONS.at(99).bChatAlert);
@@ -898,7 +911,8 @@ static void testLevelRestart(bool first) {
         tap(L"DisplayMode: Off");
         tap(L"DisplayMode: Filtered");
         expect("Blair", 3, 4);
-        assert(labelMessages.size() == 5 && labelMessages.back() == L"DisplayMode: Off");
+        assert(labelMessages.size() == 5 && labelMessages.back() ==
+            L"Profile: default | FilterLevel: 3 | PingLevel: 4 | DisplayMode: Off");
         command("/fl 0");
         command("/pinglevel 9");
         command("/profile farm");
@@ -929,7 +943,8 @@ static void testLevelRestart(bool first) {
         // Same address, same character, new game without an intervening UI frame.
         ItemFilter::UNITS_FreeUnit(&player);
         expect("Alex", 7, 0);
-        assert(labelMessages.size() == 2 && labelMessages.back() == L"DisplayMode: Filtered");
+        assert(labelMessages.size() == 2 && labelMessages.back() ==
+            L"Profile: farm | FilterLevel: 7 | PingLevel: 0 | DisplayMode: Filtered");
         HANDLE lock = CreateFileA(state, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
         assert(lock != INVALID_HANDLE_VALUE);
         command("/fl 2");
@@ -943,7 +958,7 @@ static void testLevelRestart(bool first) {
         std::ofstream("d2lootfilter-Casey.state") <<
             "DisplayMode=all\nProfile=farm\nFilterLevel=-1\nPingLevel=2\n";
         expect("Casey", 3, 2);
-        assert(labelMessages.back() == L"DisplayMode: All");
+        assert(labelMessages.back() == L"Profile: farm | FilterLevel: 3 | PingLevel: 2 | DisplayMode: All");
         std::wcout << L"Personal levels, legacy defaults, restart, live rules and display messages passed" << std::endl;
 
         // Another instance adds a section after our last read. A local change
@@ -971,6 +986,36 @@ static void testLevelRestart(bool first) {
         }
         std::ofstream(state, std::ios::binary) << good;
         std::wcout << L"Shared state import, section isolation and malformed-file protection passed" << std::endl;
+
+        // A newly created character with the same name inherits that section.
+        ItemFilter::UNITS_FreeUnit(&player);
+        expect("Alex", 7, 6);
+        assert(lastStatus == L"Profile: farm | FilterLevel: 7 | PingLevel: 6 | DisplayMode: Filtered");
+        command("/resetfilter Blair"); // never target a different name
+        assert(lastError == L"Usage: /resetfilter" && contents(state) == good);
+        std::ofstream("item.filter") << "Hide\n Typo\n";
+        command("/resetfilter");
+        assert(contents(state) == good && *D2CLIENT_ShowItems);
+        expect("Alex", 7, 6);
+        std::ofstream("item.filter") << "Show\n";
+        lock = CreateFileA(state, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        assert(lock != INVALID_HANDLE_VALUE);
+        command("/resetfilter");
+        CloseHandle(lock);
+        assert(lastError.find(L"Cannot save character defaults") != std::wstring::npos);
+        assert(contents(state) == good && *D2CLIENT_ShowItems && ITEM_ACTIONS.at(99).bHide);
+        expect("Alex", 7, 6);
+        const auto beforeReset = infoCount;
+        command("/resetfilter");
+        assert(infoCount == beforeReset + 1);
+        assert(lastStatus == L"Profile: default | FilterLevel: 3 | PingLevel: 4 | DisplayMode: Off");
+        assert(!*D2CLIENT_ShowItems && !ITEM_ACTIONS.at(99).bHide);
+        assert(contents(state).starts_with("[Alex]\nDisplayMode=off\nProfile=default\nFilterLevel=3\nPingLevel=4\n"));
+        assert(contents(state).ends_with(good.substr(good.find("[Blair]"))));
+        expect("Blair", 0, 9);
+        expect("Alex", 3, 4);
+        assert(!*D2CLIENT_ShowItems && std::filesystem::exists("d2lootfilter-Alex.state"));
+        std::wcout << L"Single session status, reused name and isolated reset with rollback passed" << std::endl;
     }
 }
 
