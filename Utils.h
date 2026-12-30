@@ -57,6 +57,11 @@ struct VendorOffer {
 VendorOffer ReadVendorOffer(Unit* item, bool withPrice);
 VendorOffer GetVendorOffer(Unit* item, bool withPrice);
 
+struct RunewordHint {
+    std::wstring name, runes;
+};
+int ReadBaseSockets(const Unit* item);
+
 struct LarzukResult {
     int32_t guaranteed = 0;
     bool random = false;

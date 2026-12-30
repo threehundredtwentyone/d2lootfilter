@@ -117,7 +117,12 @@ static std::wstring GetItemQuantity(ActionResult& action, Unit* pItem) {
 	return std::to_wstring(D2COMMON_STATLIST_GetUnitStatUnsigned(pItem, Stat::QUANTITY, 0));
 }
 
-static void ReplaceItemTokens(std::wstring& result, Unit* item) {
+static void ReplaceItemTokens(std::wstring& result, Unit* item, const RunewordHint* hint) {
+	if (result.find(L"{Runeword") != result.npos) {
+		replace(result, L"{Runeword}", hint ? hint->name : L"");
+		replace(result, L"{RunewordRunes}", hint ? hint->runes : L"");
+		replace(result, L"{RunewordInfo}", hint ? hint->name + L": " + hint->runes : L"");
+	}
 	const bool price = result.find(L"{BuyPrice}") != result.npos;
 	const bool affordable = result.find(L"{Affordable}") != result.npos;
 	const bool vendor = result.find(L"{VendorName}") != result.npos;
@@ -203,7 +208,7 @@ void SetNameAction::SetResult(ActionResult& action, Unit* pItem) const {
 	for (const auto& token : TOKEN_REPLACEMENT_FUNCTIONS) {
 		if (result.find(token.first) != std::wstring::npos) replace(result, token.first, token.second(action, pItem));
 	}
-	ReplaceItemTokens(result, pItem);
+	ReplaceItemTokens(result, pItem, action.runeword);
 	action.wsItemName = result;
 	action.bItemNameSet = true;
 }
@@ -223,7 +228,7 @@ void SetDescriptionAction::SetResult(ActionResult& action, Unit* pItem) const {
 	for (const auto& token : TOKEN_REPLACEMENT_FUNCTIONS) {
 		if (result.find(token.first) != std::wstring::npos) replace(result, token.first, token.second(action, pItem));
 	}
-	ReplaceItemTokens(result, pItem);
+	ReplaceItemTokens(result, pItem, action.runeword);
 	action.wsItemDesc = result;
 	action.bItemDescSet = true;
 }

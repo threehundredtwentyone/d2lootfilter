@@ -343,6 +343,26 @@ struct ItemDataTbl								//sgptDataTable + 0xCD8
 	int nMiscTxtRecordCount;						//0x1C
 };
 
+// 1.13c D2Common runes.bin records. The remaining fields describe bonuses.
+struct RunewordRow {
+	char key[64];
+	char name[64];
+	uint8_t complete;
+	uint8_t serverOnly;
+	uint16_t stringId;
+	uint16_t reserved;
+	ItemType allowed[6];
+	ItemType excluded[3];
+	int32_t runes[6];
+	uint8_t properties[0x70];
+};
+static_assert(sizeof(RunewordRow) == 0x120 && offsetof(RunewordRow, runes) == 0x98);
+
+struct RunewordTable {
+	int32_t count;
+	const RunewordRow* rows;
+};
+
 struct CharItem
 {
 	uint32_t dwItemCode;				//0x00

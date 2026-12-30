@@ -763,6 +763,7 @@ ItemFilter::ItemFilter() {
 		//Load Datatables Hook
 		Hooking::TrampolineHook(D2CLIENT_DrawGameUI, &DrawGameUI, reinterpret_cast<void**>(&D2CLIENT_DrawGameUI), 6);
 	} else if (GetGameVersion() == D2Version::V113c) {
+		D2COMMON_GetRunewordTable = reinterpret_cast<RunewordTableFn>(GetDllOffset(DLLBASE_D2COMMON, -11032));
 		D2CLIENT_Shop = D2Shop::Read113c(DLLBASE_D2CLIENT);
 		InstallDropSoundHook(reinterpret_cast<void*>(DLLBASE_D2CLIENT + 0x827C0));
 
@@ -1106,6 +1107,7 @@ static bool HasCurrentDisplayActions(Unit* pItem) {
 	}
 	if ((cached.location && *cached.location != ReadLocation(pItem)) ||
 		(cached.offer && *cached.offer != ReadVendorOffer(pItem, cached.offer->priceRequested)) ||
+		(cached.baseSockets && *cached.baseSockets != ReadBaseSockets(pItem)) ||
 		(cached.larzuk && *cached.larzuk != ReadLarzukSockets(pItem)) ||
 		(cached.craftLevel && *cached.craftLevel != ReadCraftLevel(pItem, ReadCharacterLevel())) ||
 		(cached.evaluatedMode && *cached.evaluatedMode != pItem->eItemAnimMode) ||

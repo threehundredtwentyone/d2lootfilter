@@ -132,6 +132,11 @@ FUNCPTR(D2COMMON, MapToAbsScreen, void __stdcall, (long* pX, long* pY), 0x243260
 FUNCPTR(D2COMMON, AbsScreenToMap, void __stdcall, (long* ptMouseX, long* ptMouseY), 0x243510) // Updated 1.14d  //00643510-BASE
 */
 
+// 1.13c export 11032 returns the count followed by the table pointer.
+// The row accessor rejects index zero, which can contain a valid recipe.
+using RunewordTableFn = const RunewordTable* (__stdcall*)();
+inline RunewordTableFn D2COMMON_GetRunewordTable = nullptr;
+
 //Functions
 //1.14d 004B3870 near here.
 F2(D2COMMON, ITEMS_GetTransactionCost, int, __stdcall, (Unit* pPlayer, Unit* pItem, int nDifficulty, BitBuffer* pQuestFlags, int nVendorId, int nTransactionType), -10775 , -10107, 0x22FDC0);

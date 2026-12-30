@@ -125,13 +125,15 @@ The operators are as followed. If no operator is specified `=` is implied.
 | Class `<Operator> <Value>` | ItemType column from `itemtypes.txt`. For 1.13c and 1.14d these can be found [here](doc/ENG/Class.md). |
 | Ethereal `<Boolean>` | Boolean True or False |
 | Rarity `<Rarity>` | Inferior, Normal, Superior, Magic, Set, Rare, Unique, Crafted |
-| Runeword `<Boolean>` | Boolean True or False |
+| Runeword `<Boolean>` | Whether the item already has a completed runeword. |
+| RunewordBase `<Name>` | Ready base with the exact number of empty sockets. See [Runeword bases](#runeword-bases). |
+| RunewordPotential `<Name>` | Unsocketed base that would receive the required socket count from Larzuk. |
 | Prefix `<Operator> <Value>` | Prefix ID from `magicprefix.txt` (todo... human readable name) |
 | Suffix `<Operator> <Value>` | Suffix ID from `magicsuffix.txt` (todo... human readable name) |
 | ItemLevel `<Operator> <Value>` | Number |
 | Quality `<Operator> <Quality>` | Normal, Exceptional, Elite |
 | CharacterLevel `<Operator> <Value>` | Number |
-| Difficulty `<Operator> <Value>` | Normal, Nightmare, Hell |
+| Difficulty `<Operator> <Value>` | Normal (0), Nightmare (1), Hell (2). Names are case-insensitive, e.g. `Difficulty >= nightmare` or `Difficulty Normal, Hell`. |
 | Rune `<Operator> <Value>` | Rune Name or Number. For 1.13c and 1.14d these can be found [here](doc/ENG/Runes.md). |
 | Id `<Operator> <Value>` | Unique or Set ID from `sets.txt` or `uniques.txt` |
 | Gold `<Operator> <Value>` | Gold value |
@@ -228,6 +230,47 @@ Show
     CraftLevel >= 90
     SetDescription {Description}{Newline}Craft level: {CraftLevel}
 ```
+
+### Runeword bases
+
+On 1.13c, copy [runewords.filter](doc/ENG/profiles/runewords.filter) into
+`profiles` next to `item.filter` and enter `/profile runewords`. Adjust the
+final Include if your base filter has a different filename. The sample
+highlights Spirit, Insight, Enigma and Stealth bases. Other items follow
+the included rules.
+
+```text
+Show
+    Location Ground
+    Difficulty >= Nightmare
+    RunewordBase "Spirit", "Insight"
+    SetName {Name} {Green}[{Runeword}]
+    SetDescription {Description}{Newline}{RunewordInfo}
+
+Show
+    RunewordPotential "Spirit"
+    SetName {Name} [Larzuk {LarzukSockets}: {Runeword}]
+    SetDescription {Description}{Newline}{RunewordRunes}
+```
+
+- `RunewordBase` requires the exact socket count and all sockets empty.
+  Even one inserted rune, gem or jewel disqualifies the item.
+- `RunewordPotential` requires an unsocketed item and an exact match for
+  Larzuk's predicted socket count. It ignores random cube outcomes and
+  does not check whether the quest is still available.
+- Both conditions accept inferior, normal and superior bases, including
+  ethereal items. Quest items, magical or higher rarities and completed
+  runewords are excluded. Add `Rarity Normal, Superior` or `Ethereal False`
+  to narrow the results.
+- The filter reads the loaded recipe table, checks included and excluded
+  item types, and skips recipes still marked server-only. It accepts the
+  recipe's table name or its in-game name, ignoring case. Use a comma list
+  in priority order, or `Any` for table order. The first matching recipe
+  supplies the text. An unknown name rejects the reload.
+- In the matching rule, `{Runeword}` prints the name, `{RunewordRunes}`
+  prints the ingredients in order, and `{RunewordInfo}` combines both.
+  These tokens work in names and descriptions and expand to empty text
+  outside that rule. They describe the recipe regardless of rune ownership.
 
 ### Vendor filters
 

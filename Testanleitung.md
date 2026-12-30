@@ -5,7 +5,7 @@ Der lokale Branch `test/filter-workflow` enthält eine Win32-Testversion. Die au
 ## Einrichtung in der Testkopie
 
 1. Spiel beenden, die bisherige `d2lootfilter.dll` der Testkopie sichern und dort gegen die Test-DLL austauschen. Die PDB gehört zur Fehlersuche und kann separat aufbewahrt werden.
-2. Die bestehende `item.filter` und `d2lootfilter.ini` behalten. Den Ordner `profiles` neben die von `Path` bezeichnete Filterdatei legen. Bei einem anderen Dateinamen die letzte Zeile in `farming.filter`, `properties.filter` und `vendor.filter` entsprechend anpassen.
+2. Die bestehende `item.filter` und `d2lootfilter.ini` behalten. Den Ordner `profiles` neben die von `Path` bezeichnete Filterdatei legen. Bei einem anderen Dateinamen die letzte Zeile in `farming.filter`, `properties.filter`, `vendor.filter` und `runewords.filter` entsprechend anpassen.
 3. Zum Zurückwechseln das Spiel beenden und die gesicherte DLL wiederherstellen. Der Standardfilter enthält keine neuen Anweisungen.
 
 ## Bedienung und kurzer Spieltest
@@ -98,6 +98,29 @@ Beide Level erlauben ganze Zahlen ab 0. Die bestehenden Bodenfunde werden sofort
 - **/debug** nennt die Regelnummern nach dem Einfügen aller Dateien. **/test 123** zeigt für eine vorhandene Regel am Gegenstand unter dem Mauszeiger auch die ursprüngliche Datei und Zeile.
 
 **Spieltest für Profile** — Mit Charakter A `/profile farming` eingeben, mit B `/profile default`. Nach einem Charakterwechsel und einem vollständigen Neustart mit `/profile` jeweils die Auswahl prüfen. Die Anzeigestufen beider Charaktere sollen unverändert bleiben.
+
+### Runenwort-Rohlinge und Schwierigkeitsgrad testen
+
+Mit `/profile runewords` das Beispielprofil laden. Es markiert Rohlinge für Spirit, Insight, Enigma und Stealth. Für alle übrigen Gegenstände gelten die eingebundenen Regeln der `item.filter`. Mit `/profile default` oder dem vorherigen Profilnamen zurückwechseln.
+
+1. Ein geeignetes Kristallschwert mit vier leeren Sockeln sollte bei freigeschaltetem Spirit den grünen Zusatz `[Spirit]` erhalten. Im Tooltip steht die Reihenfolge der Runen. Zur Kontrolle einen bereits teilweise belegten oder magischen Gegenstand vergleichen. Bei beiden bleibt der Zusatz aus.
+2. Ein ungesockeltes normales Kristallschwert mit Itemlevel 26 bis 40 sollte den goldenen Zusatz `[Larzuk 4: Spirit]` erhalten. Die Quest muss dafür nicht eingelöst werden. Ein entsprechendes Schwert ab Itemlevel 41 bekommt diesen Zusatz nicht.
+3. Die beiden Listen in `profiles/runewords.filter` lassen sich unabhängig bearbeiten. Der erste passende Name gewinnt. `Any` verwendet die Reihenfolge der Spieltabelle. Nach Änderungen `/reload` eingeben. Ein unbekannter Name soll die bisherige Auswahl aktiv lassen.
+
+`RunewordBase` verlangt genau die passende Zahl leerer Sockel. `RunewordPotential` prüft ungesockelte Gegenstände anhand der Larzuk-Prognose. Beide werten die geladenen 1.13c-Rezepte aus und überspringen weiterhin als serverexklusiv markierte Einträge. Die Anzeige prüft weder den Runenbestand noch die Verfügbarkeit der Quest.
+
+Für eine eigene Regel funktionieren `{Runeword}`, `{RunewordRunes}` und `{RunewordInfo}` im Namen und im Tooltip derselben Regel. Dieses Beispiel beschränkt die Anzeige auf Bodenfunde ab Alptraum.
+
+```text
+Show
+    Location Ground
+    Difficulty >= nightmare
+    RunewordBase "Spirit", "Insight"
+    SetName {Name} {Green}[{Runeword}]
+    SetDescription {Description}{Newline}{RunewordInfo}
+```
+
+`Difficulty` akzeptiert `Normal` (0), `Nightmare` (1) und `Hell` (2) unabhängig von der Groß- und Kleinschreibung. Auch `Difficulty normal, nightmare` und `Difficulty = hell` sind gültig.
 
 ### Händlerfilter testen
 
