@@ -22,6 +22,38 @@ static bool usesBackpack = false;
 static bool backpackDirty = false;
 static WPARAM heldRevealKey = 0;
 
+// Use the same live binding table as the game's keyboard dispatcher. Check
+// its bounds, entry stride and Show Items callbacks before reading the table.
+D2LabelKeys D2LabelKeys::Read113c(uintptr_t base) {
+	const auto table = base + 0x11A2E0;
+	const auto end = table + Count * sizeof(D2KeyBinding);
+	const auto* scan = reinterpret_cast<const BYTE*>(base + 0x38BC8);
+	const BYTE next[] = { 0x83, 0xC1, 0x0A, 0x42, 0x81, 0xF9 };
+	const auto* handlers = reinterpret_cast<const uintptr_t*>(base + 0xF4F10 + ShowItems * 12);
+	if (scan[0] != 0xB9 || memcmp(scan + 1, &table, sizeof(table)) ||
+		memcmp(scan + 0x33, next, sizeof(next)) || memcmp(scan + 0x39, &end, sizeof(end)) ||
+		handlers[0] != base + 0x3B230 || handlers[1] != base + 0x3AEA0) return {};
+	return { reinterpret_cast<const D2KeyBinding*>(table),
+		reinterpret_cast<const BOOL*>(base + 0xFAD94),
+		reinterpret_cast<const BOOL*>(base + 0xFADA4),
+		reinterpret_cast<const uint32_t*>(base + 0x11C434) };
+}
+
+bool D2LabelKeys::Matches(WPARAM key) const {
+	if (!bindings) return key == VK_MENU; // previous behavior on a modified client
+	// The rows can move and either slot can be empty. Never assume a fixed
+	// primary key or fall back to Alt when the player cleared both slots.
+	for (size_t i = 0; i < Count; ++i) {
+		if (bindings[i].key == key && bindings[i].action < 57)
+			return bindings[i].action == ShowItems;
+	}
+	return false;
+}
+
+bool D2LabelKeys::Blocked() const {
+	return bindings && (*chat || *menu || *inputMode == 2);
+}
+
 // The 1.13c client checks UI flag 13 right before drawing ground labels.
 // Only use it if the loaded renderer actually reads that relocated address.
 static BOOL* InstallLabelToggle() {
@@ -44,6 +76,7 @@ static BOOL* InstallLabelToggle() {
 		memcmp(reinterpret_cast<const void*>(DLLBASE_D2CLIENT + 0x58FDC), lookup, sizeof(lookup)) ||
 		memcmp(site, decision, sizeof(decision))) return nullptr;
 	if (!Hooking::SetCall(site, &ItemFilter::CheckLabelHover_STUB_113c, 6)) return nullptr;
+	D2CLIENT_LabelKeys = D2LabelKeys::Read113c(DLLBASE_D2CLIENT);
 	D2CLIENT_PanelLayout = reinterpret_cast<const uint32_t*>(layout);
 
 	// Verify the inventory UI flag separately. If another plugin changed this
@@ -59,7 +92,7 @@ static BOOL* InstallLabelToggle() {
 
 enum class LabelMode { Off, Filtered, All };
 static LabelMode labelMode = LabelMode::Off;
-static bool altTap = false;
+static WPARAM pendingLabelKey = 0;
 
 static bool PanelOpen() {
 	return D2CLIENT_PanelLayout && *D2CLIENT_PanelLayout != 0;
@@ -346,7 +379,7 @@ bool ItemFilter::LoadSettings(std::string_view profile) {
 	if (!m_Config.LoadSettings(profile)) return false;
 	muteHiddenDrops = !m_Config.PlayHiddenDrops();
 	if (!m_Config.m_Settings.altToggle) {
-		altTap = false;
+		pendingLabelKey = 0;
 		SetDisplay(LabelMode::Off, heldRevealKey);
 	}
 	return true;
@@ -960,59 +993,68 @@ void ItemFilter::Clip() {
 	INFO_LOG(std::format(L"Item successfully copied to clipboard."));
 }
 
+static bool IsSingleKey(WPARAM key, LPARAM flags) {
+	if (key != VK_MENU && ((flags & (1L << 29)) || (GetKeyState(VK_MENU) & 0x8000))) return false;
+	for (int modifier : { VK_CONTROL, VK_SHIFT, VK_LWIN, VK_RWIN }) {
+		if (key != modifier && (GetKeyState(modifier) & 0x8000)) return false;
+	}
+	return true;
+}
+
 LRESULT ItemFilter::WndProc(HWND hWnd, int msg, WPARAM wParam, LPARAM lParam) {
-	const bool alt = wParam == VK_MENU || wParam == VK_LMENU || wParam == VK_RMENU;
-	const bool leftAlt = alt && wParam != VK_RMENU && !(lParam & (1L << 24));
-	const bool toggle = D2CLIENT_ShowItems && m_Config.m_Settings.altToggle && IsLoaded();
 	const bool lostFocus = msg == WM_KILLFOCUS ||
 		((msg == WM_ACTIVATEAPP || msg == WM_ACTIVATE) && LOWORD(wParam) == 0);
 	if (lostFocus || msg == WM_CANCELMODE) {
 		// Menus can cancel mouse capture without the game losing focus.
-		altTap = false;
+		pendingLabelKey = 0;
 		SetDisplay(lostFocus ? LabelMode::Off : labelMode, 0);
 	}
 
-	switch (msg) {
-	case WM_SYSKEYDOWN:
-	case WM_KEYDOWN:
-		if (!leftAlt) altTap = false; // Alt+Tab, Alt+Enter, AltGr and other chords.
-		if (lParam & (1L << 30)) break; // auto-repeat
-		if (leftAlt && toggle) {
-			altTap = IsTxtDataLoaded() &&
-				!((GetKeyState(VK_CONTROL) | GetKeyState(VK_SHIFT) |
-				   GetKeyState(VK_LWIN) | GetKeyState(VK_RWIN)) & 0x8000);
-		} else if (wParam == VK_ESCAPE) {
+	const bool down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
+	const bool up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
+	if (!down && !up) return D2WIN_WndProc(hWnd, msg, wParam, lParam);
+
+	const bool alt = wParam == VK_MENU || wParam == VK_LMENU || wParam == VK_RMENU;
+	const bool rightAlt = wParam == VK_RMENU || (alt && (lParam & (1L << 24)));
+	const WPARAM key = alt ? VK_MENU : wParam;
+	const bool labelKey = D2CLIENT_ShowItems && m_Config.m_Settings.altToggle && IsLoaded() &&
+		key && key < 255 && key != VK_ESCAPE && D2CLIENT_LabelKeys.Matches(key);
+
+	if (down) {
+		if (key != pendingLabelKey || rightAlt) pendingLabelKey = 0;
+		if (lParam & (1L << 30)) return D2WIN_WndProc(hWnd, msg, wParam, lParam);
+		if (wParam == VK_ESCAPE) {
 			// Escape closes a side panel before it acts as a world shortcut.
 			SetDisplay(PanelOpen() ? labelMode : LabelMode::Off, 0);
+		} else if (labelKey) {
+			if (!rightAlt && IsTxtDataLoaded() && !D2CLIENT_LabelKeys.Blocked() && IsSingleKey(key, lParam))
+				pendingLabelKey = key;
 		} else if (wParam && wParam == static_cast<WPARAM>(m_Config.m_Settings.revealKey)
-			&& IsTxtDataLoaded()) {
+			&& IsTxtDataLoaded() && !D2CLIENT_LabelKeys.Blocked()) {
 			SetDisplay(labelMode, wParam);
 		}
-		break;
-	case WM_SYSKEYUP:
-	case WM_KEYUP:
-		if (alt && toggle) {
-			// Let the native handler release Alt first. Windows and the game
-			// receive all key events, even when labels remain on screen.
+	} else {
+		const bool tapped = pendingLabelKey && pendingLabelKey == key && !rightAlt;
+		if (pendingLabelKey == key) pendingLabelKey = 0;
+		if (wParam == heldRevealKey) SetDisplay(labelMode, 0);
+		if ((GetKeyState(VK_CONTROL) & 0x8000) && IsTxtDataLoaded()) {
+			if (wParam == 'Z' && (GetKeyState(VK_SHIFT) & 0x8000)) ToggleDebug();
+			if (wParam == 'R') ReloadFilter();
+		}
+		if (labelKey) {
+			// Let the native handler release Show Items before restoring our mode.
 			const auto result = D2WIN_WndProc(hWnd, msg, wParam, lParam);
 			auto mode = labelMode;
-			if (leftAlt && altTap && IsTxtDataLoaded()) {
+			if (tapped && IsTxtDataLoaded() && !D2CLIENT_LabelKeys.Blocked()) {
 				switch (mode) {
 				case LabelMode::Off: mode = LabelMode::Filtered; break;
 				case LabelMode::Filtered: mode = LabelMode::All; break;
 				case LabelMode::All: mode = LabelMode::Off; break;
 				}
 			}
-			altTap = false;
 			SetDisplay(mode, heldRevealKey);
 			return result;
 		}
-		if (wParam == heldRevealKey) SetDisplay(labelMode, 0);
-		if ((GetKeyState(VK_CONTROL) & 0x8000) && IsTxtDataLoaded()) {
-			if (wParam == 'Z' && (GetKeyState(VK_SHIFT) & 0x8000)) ToggleDebug();
-			if (wParam == 'R') ReloadFilter();
-		}
-		break;
 	}
 	return D2WIN_WndProc(hWnd, msg, wParam, lParam);
 }

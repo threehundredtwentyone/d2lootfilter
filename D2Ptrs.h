@@ -83,6 +83,29 @@ inline BOOL* D2CLIENT_ShowItems = nullptr; // verified at startup on 1.13c
 inline const uint32_t* D2CLIENT_PanelLayout = nullptr; // 0 world, 1 right, 2 left, 3 both
 inline const BOOL* D2CLIENT_InventoryOpen = nullptr;
 
+#pragma pack(push, 1)
+struct D2KeyBinding {
+	uint32_t action;
+	uint16_t key;
+	uint32_t primary;
+};
+#pragma pack(pop)
+static_assert(sizeof(D2KeyBinding) == 10);
+
+struct D2LabelKeys {
+	static constexpr uint32_t ShowItems = 0x25;
+	static constexpr size_t Count = 2 * 57;
+	const D2KeyBinding* bindings = nullptr;
+	const BOOL* chat = nullptr;
+	const BOOL* menu = nullptr;
+	const uint32_t* inputMode = nullptr;
+
+	static D2LabelKeys Read113c(uintptr_t base);
+	bool Matches(WPARAM key) const;
+	bool Blocked() const;
+};
+inline D2LabelKeys D2CLIENT_LabelKeys;
+
 P2(D2CLIENT, ServerSideUnitHashTables, UnitHashTable, 0x11B600, 0x10A608, 0x3A5E70); // Updated 1.14d //007A5E70-BASE
 P2(D2CLIENT, ClientSideUnitHashTables, UnitHashTable, 0x11AA00, 0x109A08, 0x3A5270); // Updated 1.14d //007A5270-BASE
 

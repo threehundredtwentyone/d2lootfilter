@@ -327,10 +327,17 @@ If the initial load fails, the game shows unfiltered loot. Correct the first
 reported error and run `/reload` again. The game reports errors on screen and
 logs them to `d2lootfilter-errors.log` if the directory is writable.
 
-On supported 1.13c clients, tap **left Alt** to cycle between filtered ground
-labels, all ground labels and normal hover-only display. Release the key after
-each tap. With only the inventory open, the selected labels stay on the left
-while you inspect items on the right. You can still cycle modes with left Alt.
+On supported 1.13c clients, open **Options → Configure Controls → Show Items**.
+Assign either or both keyboard slots and accept the changes. The filter
+reads the current character's bindings directly, without a reload. Keep
+left Alt in one slot if you still want to use it. Clearing both slots
+unbinds the toggle. If the binding table cannot be verified on a modified
+client, the toggle retains its previous left Alt shortcut.
+
+Tap and release either bound key to cycle between filtered ground labels,
+all ground labels and normal hover-only display. Both keys share one cycle.
+With only the inventory open, you can still change modes and see the selected
+labels on the left while inspecting items on the right.
 Labels pause for vendors, the stash and other panels, or if the client's
 inventory flag cannot be verified. Closing a panel with Escape or a click
 keeps the selected mode. Escape in the open world or switching to another
@@ -343,6 +350,7 @@ pickup and object interaction in game.
 To restore the game's usual hold behavior, set `AltToggle=0` under `[Setting]`
 and run `/reload`. Clients without the verified 1.13c layout retain that behavior.
 Holding **End** remains an optional shortcut to reveal hidden drops temporarily.
+If the same key is bound to Show Items, the toggle takes priority.
 Neither option changes debug mode, chat or drop sound rules.
 
 A profile is a separate filter file in a `profiles` directory beside the file
@@ -379,7 +387,7 @@ On the first successful load the plugin creates `d2lootfilter.ini` if needed. Ed
 | Setting | Description |
 |-|-|
 | Path | Path to your filter file. Default: `./item.filter` |
-| AltToggle | Set to `1` (default) for the three left Alt modes on supported 1.13c clients or `0` for native controls. |
+| AltToggle | Set to `1` (default) for the three Show Items modes on supported 1.13c clients or `0` for native controls. |
 | RevealKey | Decimal Windows virtual-key code. Defaults to `35` (End). Use `0` to disable. |
 | FilterLevel | Value for rules using `"Filter Level"`. Defaults to `6`. |
 | PingLevel | Used to dynamically change how strict drop notification are while playing. Default: `6` |

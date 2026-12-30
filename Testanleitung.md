@@ -12,23 +12,27 @@ Der lokale Branch `test/filter-workflow` enthält eine Win32-Testversion. Die au
 
 ### Mit einer Hand zwischen drei Ansichten wechseln
 
-Auf dem geprüften 1.13c-Client ist der Schalter standardmäßig aktiv. Die **linke Alt-Taste** kurz drücken und wieder loslassen. Die rechte Hand kann an der Maus bleiben.
+Unter **Esc → Optionen → Steuerung** die Aktion **Gegenstände anzeigen** (englisch **Show Items**) suchen. In einem der beiden Felder die gewünschte Tastaturtaste eintragen und die Änderungen übernehmen. Soll die linke Alt-Taste weiterhin funktionieren, ihre Belegung im anderen Feld stehen lassen. Die Änderung gilt direkt für den aktuellen Charakter. Ein Neustart oder `/reload` ist dafür nicht nötig.
+
+Die gewählte Taste kurz drücken und wieder loslassen. Beide Tasten schalten dieselbe Anzeige weiter.
 
 | Tastendruck | Sichtbare Namen am Boden |
 |---|---|
-| 1. Alt | Alle laut Filter sichtbaren Funde |
-| 2. Alt | Alle Funde einschließlich ausgeblendeter Gegenstände |
-| 3. Alt | Daueranzeige aus, Filter aktiv. Namen beim Überfahren wie gewohnt |
+| 1. Tastendruck | Alle laut Filter sichtbaren Funde |
+| 2. Tastendruck | Alle Funde einschließlich ausgeblendeter Gegenstände |
+| 3. Tastendruck | Daueranzeige aus, Filter aktiv. Namen beim Überfahren wie gewohnt |
 
-Danach beginnt der Durchlauf von vorn. Die Umschaltung ändert weder Chat- noch Soundregeln. AltGr und Tastenkombinationen schalten nicht weiter.
+Danach beginnt der Durchlauf von vorn. Wenn du beide Felder leerst, ist der Umschalter unbelegt. Wenn du Ende als Umschalter verwendest, entfällt das temporäre Einblenden über dieselbe Taste. Die Umschaltung ändert weder Chat- noch Soundregeln. AltGr und Tastenkombinationen schalten nicht weiter.
 
-**Inventar und Händler** — Ist nur das Inventar geöffnet, bleiben links die Bodennamen gemäß der gewählten Alt-Stufe sichtbar. Rechts kannst du die Tooltips deiner Ausrüstung und der Gegenstände im Rucksack lesen. Mit der linken Alt-Taste kannst du die Stufe auch bei offenem Inventar wechseln. Beim Händler, an der Truhe und in anderen Seitenfenstern pausiert die Bodenanzeige. Das gilt auch, wenn der Filter das Inventar nicht sicher erkennt. Beim Schließen der Fenster bleibt die Auswahl erhalten, auch mit Escape. Escape in der freien Spielwelt und der Wechsel in ein anderes Programm setzen die Daueranzeige zurück.
+**Spieltest für die Belegung** — Zum Beispiel die Leertaste und Alt eintragen. Mit der Leertaste auf „Gefiltert“ und mit Alt auf „Alle“ wechseln. Dann Alt aus der Belegung entfernen und prüfen, dass nur noch die Leertaste umschaltet. Ein Leerzeichen im Chat soll die Stufe unverändert lassen.
 
-**Spieltest für Tooltips** — Lege einen sichtbaren und einen vom Filter ausgeblendeten Gegenstand auf den Boden. Öffne das Inventar und halte die Maus über einen Gegenstand im Rucksack. Schalte mit der linken Alt-Taste von „Aus“ über „Gefiltert“ und „Alle“ zurück zu „Aus“. Links sollten nacheinander ein Name, beide Namen und dann keine dauerhaften Namen erscheinen. Der Tooltip soll dabei sichtbar bleiben und beim Wechsel zu einem Ausrüstungsteil mitwechseln. Prüfe in beiden aktiven Stufen auch die Tooltips beim Händler und an der Truhe. Schließe die Fenster einmal mit Escape und einmal per Mausklick. Danach sollte die jeweils gewählte Stufe wieder sichtbar sein.
+**Inventar und Händler** — Ist nur das Inventar geöffnet, bleiben links die Bodennamen gemäß der gewählten Alt-Stufe sichtbar. Rechts kannst du die Tooltips deiner Ausrüstung und der Gegenstände im Rucksack lesen. Mit der gewählten Taste kannst du die Stufe auch bei offenem Inventar wechseln. Beim Händler, an der Truhe und in anderen Seitenfenstern pausiert die Bodenanzeige. Das gilt auch, wenn der Filter das Inventar nicht sicher erkennt. Beim Schließen der Fenster bleibt die Auswahl erhalten, auch mit Escape. Escape in der freien Spielwelt und der Wechsel in ein anderes Programm setzen die Daueranzeige zurück.
 
-**Spieltest für Objektnamen** — Den Mauszeiger auf eine Truhe, Tür oder einen Gebietsausgang stellen, dessen Name ohne Alt erscheint. Die linke Alt-Taste dreimal einzeln drücken und jeweils loslassen. Der Objektname soll in allen drei Ansichten sichtbar bleiben. In beiden Daueransichten die Maus vom Objekt wegbewegen und erneut darauf zeigen. Der Name soll verschwinden und wieder erscheinen. Ein direkt anvisierter Itemname hat Vorrang. Zusätzlich das Anklicken von Objekt und Item prüfen. Dieser Praxistest steht noch aus.
+**Spieltest für Tooltips** — Lege einen sichtbaren und einen vom Filter ausgeblendeten Gegenstand auf den Boden. Öffne das Inventar und halte die Maus über einen Gegenstand im Rucksack. Schalte mit der gewählten Taste von „Aus“ über „Gefiltert“ und „Alle“ zurück zu „Aus“. Links sollten nacheinander ein Name, beide Namen und dann keine dauerhaften Namen erscheinen. Der Tooltip soll dabei sichtbar bleiben und beim Wechsel zu einem Ausrüstungsteil mitwechseln. Prüfe in beiden aktiven Stufen auch die Tooltips beim Händler und an der Truhe. Schließe die Fenster einmal mit Escape und einmal per Mausklick. Danach sollte die jeweils gewählte Stufe wieder sichtbar sein.
 
-**Rückfalloption** — In der vorhandenen `d2lootfilter.ini` unter `[Setting]` mit `AltToggle=0` und `/reload` zur bisherigen Alt-Haltefunktion zurückkehren. Mit `AltToggle=1` wieder einschalten. Ohne passende 1.13c-Erkennung bleibt die Alt-Haltefunktion erhalten. Die optionale Taste Ende blendet versteckte Funde zusätzlich für die Dauer des Tastendrucks ein. `RevealKey=0` deaktiviert sie.
+**Spieltest für Objektnamen** — Den Mauszeiger auf eine Truhe, Tür oder einen Gebietsausgang stellen, dessen Name bei ausgeschalteter Daueranzeige erscheint. Die gewählte Taste dreimal einzeln drücken und jeweils loslassen. Der Objektname soll in allen drei Ansichten sichtbar bleiben. In beiden Daueransichten die Maus vom Objekt wegbewegen und erneut darauf zeigen. Der Name soll verschwinden und wieder erscheinen. Ein direkt anvisierter Itemname hat Vorrang. Zusätzlich das Anklicken von Objekt und Item prüfen. Dieser Praxistest steht noch aus.
+
+**Rückfalloption** — In der vorhandenen `d2lootfilter.ini` unter `[Setting]` mit `AltToggle=0` und `/reload` zur normalen Haltefunktion zurückkehren. Mit `AltToggle=1` wieder einschalten. Erkennt der Filter die Tastenbelegung eines veränderten Clients nicht, bleibt die linke Alt-Taste der Umschalter. Ohne passende 1.13c-Erkennung bleibt die normale Haltefunktion erhalten. Die optionale Taste Ende blendet versteckte Funde zusätzlich für die Dauer des Tastendrucks ein. `RevealKey=0` deaktiviert sie.
 
 ### Profile und Neuladen
 

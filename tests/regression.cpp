@@ -250,8 +250,8 @@ static void testDropSounds() {
 }
 
 static LRESULT __stdcall forwardMessage(HWND, int msg, WPARAM key, LPARAM) {
-    // Simulate the game's own Alt binding, including its release before ours.
-    if (D2CLIENT_ShowItems && key == VK_MENU)
+    // The native handler clears Show Items on release, before the toggle.
+    if (D2CLIENT_ShowItems && D2CLIENT_LabelKeys.Matches(key) && !D2CLIENT_LabelKeys.Blocked())
         *D2CLIENT_ShowItems = msg == WM_SYSKEYDOWN || msg == WM_KEYDOWN;
     return 42;
 }
@@ -295,7 +295,40 @@ static void testWorldHover(bool toggled) {
     worldTarget = nullptr;
 }
 
+static void testLabelKeyLayout() {
+    // A relocated client image with only the fields used for recognition.
+    std::vector<BYTE> image(0x120000);
+    auto base = reinterpret_cast<uintptr_t>(image.data());
+    auto put = [&](size_t offset, uintptr_t value) {
+        memcpy(image.data() + offset, &value, sizeof(value));
+    };
+    image[0x38BC8] = 0xB9;
+    put(0x38BC9, base + 0x11A2E0);
+    const BYTE step[] = {0x83, 0xC1, 0x0A, 0x42, 0x81, 0xF9};
+    memcpy(image.data() + 0x38BFB, step, sizeof(step));
+    put(0x38C01, base + 0x11A754);
+    put(0xF50CC, base + 0x3B230);
+    put(0xF50D0, base + 0x3AEA0);
+    const auto controls = D2LabelKeys::Read113c(base);
+    assert(controls.bindings && !controls.Blocked());
+    const D2KeyBinding last{0x25, 'X', 0};
+    memcpy(image.data() + 0x11A754 - sizeof(last), &last, sizeof(last));
+    assert(controls.Matches('X') && !controls.Matches(VK_MENU));
+    for (auto offset : {0xFAD94, 0xFADA4, 0x11C434}) {
+        put(offset, 2);
+        assert(controls.Blocked());
+        put(offset, 0);
+    }
+    for (auto offset : {0x38BC9, 0x38BFD, 0x38C01, 0xF50CC, 0xF50D0}) {
+        image[offset] ^= 1;
+        auto fallback = D2LabelKeys::Read113c(base);
+        assert(!fallback.bindings && fallback.Matches(VK_MENU) && !fallback.Matches('X'));
+        image[offset] ^= 1;
+    }
+}
+
 static void testAltCycle() {
+    testLabelKeyLayout();
     auto* originalLookup = D2CLIENT_fpGroundHoverUnit;
     D2CLIENT_fpGroundHoverUnit = &getWorldTarget;
     BOOL labels = FALSE;
@@ -394,6 +427,71 @@ static void testAltCycle() {
         message(WM_KEYUP, VK_ESCAPE);
         expect(true, all);
     };
+    // Use both in-game slots, change them live, then clear the action entirely.
+    D2KeyBinding keys[D2LabelKeys::Count]{};
+    BOOL chat = FALSE, menu = FALSE;
+    uint32_t inputMode = 0;
+    D2CLIENT_LabelKeys = { keys, &chat, &menu, &inputMode };
+    auto& first = keys[72];
+    auto& second = keys[73];
+    first = {0x25, VK_SPACE, 1};
+    second = {0x25, VK_MENU, 0};
+    auto press = [&](WPARAM key) {
+        message(WM_KEYDOWN, key);
+        message(WM_KEYDOWN, key, 1L << 30);
+        message(WM_KEYUP, key);
+    };
+    press(VK_SPACE);
+    expect(true, false);
+    tap();
+    expect(true, true);
+    press(VK_SPACE);
+    expect(false, false);
+    second.key = 'V';
+    tap();
+    expect(false, false);
+    chat = TRUE;
+    press(VK_SPACE);
+    press('V');
+    expect(false, false);
+    chat = FALSE;
+    menu = TRUE;
+    press('V');
+    message(WM_KEYDOWN, VK_SPACE);
+    menu = FALSE;
+    message(WM_KEYUP, VK_SPACE);
+    expect(false, false);
+    inputMode = 2;
+    press('V');
+    inputMode = 0;
+    expect(false, false);
+    message(WM_SYSKEYDOWN, 'V', 1L << 29);
+    message(WM_SYSKEYUP, 'V');
+    message(WM_KEYDOWN, 'V');
+    message(WM_KEYUP, VK_SPACE); // no matching press
+    expect(false, false);
+    second.key = 0xFFFF;
+    message(WM_KEYUP, 'V'); // unbound mid-press
+    first.key = 0xFFFF;
+    tap();
+    press(VK_SPACE);
+    expect(false, false);
+    second.key = 'V';
+    panel = 1;
+    inventoryOpen = TRUE;
+    press('V');
+    expect(true, false);
+    checkPanels(false);
+    second.key = VK_END;
+    message(WM_KEYDOWN, VK_END);
+    expect(true, false); // a bound End must not reveal hidden items on key down
+    message(WM_KEYUP, VK_END);
+    expect(true, true);
+    press(VK_END);
+    expect(false, false);
+    D2CLIENT_LabelKeys = {}; // signature mismatch retains left Alt
+    std::wcout << L"Show Items bindings, live changes, chat, menu and End priority passed" << std::endl;
+
     // All three steps also work without closing the inventory.
     panel = 1;
     inventoryOpen = TRUE;
