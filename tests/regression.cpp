@@ -761,6 +761,88 @@ static void testExampleFilter(ItemDataTbl& items, const char* extra) {
     items = {};
 }
 
+static void testProfileRestart(std::string_view step) {
+    constexpr auto state = "d2lootfilter-Alex.state";
+    auto command = [](std::string value) { assert(!ItemFilter::CallCommand(value.data())); };
+    auto expect = [&](const char* character, std::wstring_view profile, bool labels, bool hidden) {
+        D2CLIENT_LabelKeys.character = character;
+        ItemFilter::DrawGameUI();
+        command("/profile");
+        assert(lastStatus.starts_with(std::format(L"Profile: {}.", profile)));
+        assert(bool(*D2CLIENT_ShowItems) == labels);
+        assert(bool(item.dwFlagEx & static_cast<uint32_t>(UnitFlagEx::NODRAW)) == hidden);
+    };
+    auto tap = [] {
+        ItemFilter::WndProc(nullptr, WM_SYSKEYDOWN, VK_MENU, 0);
+        ItemFilter::WndProc(nullptr, WM_SYSKEYUP, VK_MENU, 0);
+    };
+    if (step == "profile-save") {
+        std::filesystem::create_directories("profiles");
+        std::ofstream("profiles/farm.filter") << "Show\n SetName Farming\n";
+        std::ofstream("profiles/strict.filter") << "Hide\n";
+        std::ofstream(state) << "filtered"; // pre-profile format
+        std::filesystem::remove("d2lootfilter-Blair.state");
+        expect("Alex", L"default", true, true);
+        command("/profile farm");
+        expect("Alex", L"farm", true, false);
+        assert(ITEM_ACTIONS.at(99).wsItemName == L"Farming");
+        expect("Blair", L"default", false, true);
+        command("/profile strict");
+        tap();
+        expect("Blair", L"strict", true, true);
+        expect("Alex", L"farm", true, false);
+        command("/profile missing-profile");
+        expect("Alex", L"farm", true, false);
+        assert(errors == 1);
+    } else if (step == "profile-restore") {
+        expect("Alex", L"farm", true, false);
+        expect("Blair", L"strict", true, true);
+        std::ofstream("profiles/farm.filter") << "Show\n Typo\n";
+        expect("Alex", L"default", true, true);
+        tap(); // changing the mode must not replace the missing profile choice
+        expect("Alex", L"default", true, false);
+        std::ofstream("profiles/farm.filter") << "Show\n";
+        expect("Blair", L"strict", true, true);
+        expect("Alex", L"farm", true, false);
+        tap();
+        expect("Alex", L"farm", false, false);
+        std::ofstream("profiles/strict.filter") << "Hide\n Typo\n";
+        std::ofstream("item.filter") << "Hide\n Typo\n";
+        expect("Blair", L"inactive", false, false);
+        assert(!ItemFilter::IsLoaded() && GlobalRules.empty() && GlobalStyles.empty());
+        const int before = errors;
+        ItemFilter::DrawGameUI();
+        assert(errors == before);
+        std::ofstream("profiles/strict.filter") << "Hide\n";
+        expect("Alex", L"farm", false, false);
+        expect("Blair", L"strict", true, true);
+    } else if (step == "profile-disabled") {
+        expect("Blair", L"strict", false, true);
+        command("/profile default");
+        expect("Blair", L"default", false, true);
+        expect("Alex", L"farm", false, false);
+    } else {
+        expect("Blair", L"default", true, true);
+        expect("Alex", L"farm", false, false);
+        std::ofstream("d2lootfilter-Casey.state") << "filtered\n../farm";
+        expect("Casey", L"default", true, true);
+        assert(!errors);
+        std::ofstream("d2lootfilter-Drew.state") << "filtered\nunavailable-profile\n";
+        expect("Drew", L"default", true, true);
+        assert(errors == 1 && lastError.find(L"unavailable-profile.filter") != std::wstring::npos);
+        expect("Alex", L"farm", false, false);
+        HANDLE lock = CreateFileA(state, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        assert(lock != INVALID_HANDLE_VALUE);
+        command("/profile default");
+        CloseHandle(lock);
+        assert(errors == 2 && lastError.starts_with(L"Cannot save character profile"));
+        expect("Alex", L"default", false, true);
+        expect("Blair", L"default", true, true);
+        expect("Alex", L"farm", false, false);
+        std::wcout << L"Per-character profiles, legacy state, fallback and restart passed" << std::endl;
+    }
+}
+
 // run.cmd launches a fresh process for every step in an isolated directory.
 static void testLabelRestart(std::string_view step) {
     constexpr auto state = "d2lootfilter-Alex.state";
@@ -771,7 +853,7 @@ static void testLabelRestart(std::string_view step) {
     }
     D2CLIENT_LabelKeys.character = "Alex";
     if (step == "invalid") std::ofstream(state) << "all-invalid";
-    const bool disabled = step == "disabled";
+    const bool disabled = step == "disabled" || step == "profile-disabled";
     std::ofstream("d2lootfilter.ini") << "[Setting]\nAltToggle=" << !disabled << "\n";
     std::ofstream("item.filter") << "Hide\n";
     BOOL labels = FALSE;
@@ -785,6 +867,7 @@ static void testLabelRestart(std::string_view step) {
     server[static_cast<int>(UnitType::ITEM)].table[99] = &item;
     D2CLIENT_ServerSideUnitHashTables = server;
     D2CLIENT_ClientSideUnitHashTables = nullptr;
+    if (step.starts_with("profile-")) return testProfileRestart(step);
     auto expect = [&](bool visible, bool all) {
         ItemFilter::DrawGameUI();
         assert(ItemFilter::IsLoaded() && bool(labels) == visible);

@@ -323,8 +323,8 @@ updates existing drops without repeating chat alerts. The filter checks settings
 rules, styles, expressions and all included files before changing the active
 configuration. A missing file, an unknown variable, a duplicate style or a
 malformed rule rejects the whole change. The previous profile remains active.
-If the initial load fails, the game shows unfiltered loot. Correct the first
-reported error and run `/reload` again. The game reports errors on screen and
+If neither the saved profile nor the base filter loads, loot remains unfiltered.
+Correct the reported error and select the profile again. The game reports errors on screen and
 logs them to `d2lootfilter-errors.log` if the directory is writable.
 
 On supported 1.13c clients, open **Options → Configure Controls → Show Items**.
@@ -345,12 +345,12 @@ preserve the current world target so you can still see names on chests,
 doors and exits. A hovered loot label takes priority. Verify both item
 pickup and object interaction in game.
 
-The selection (off, filtered or all) persists across games and restarts for
-each character name in the settings directory. All filter profiles for that
-character use the same file, e.g. `d2lootfilter-Alex.state`. The old shared
-`d2lootfilter.state` is ignored and left intact. Missing or invalid files
-start in off mode. Only a deliberate toggle saves the selection. A failed
-save keeps the current selection in memory and the previous file intact.
+On supported 1.13c clients, the display mode and the last successfully chosen
+profile persist across games and restarts in a file per character name, e.g.
+`d2lootfilter-Alex.state`. Older files containing only the display mode start
+with the default profile and keep that mode. The shared `d2lootfilter.state`
+is ignored and left intact. A failed save keeps the current selection in
+memory and the previous file intact.
 
 Escape suspends labels so the game can close a panel or open the game menu
 on the first press. The selected mode resumes after the menu closes. Focus
@@ -367,8 +367,14 @@ specified by `Path`. Copy [farming.filter](doc/ENG/profiles/farming.filter) into
 that directory and enter `/profile farming`. The example adds an item level
 to rare and unique names before applying the regular filter. Adapt the include
 if your base file has a different name. Profile names allow 1–64 ASCII letters,
-digits, underscores or hyphens. The choice lasts until you switch profiles or
-restart the game. `/profile default` restores the file specified by `Path`.
+digits, underscores or hyphens. Use `/profile` to check the active profile.
+`/profile default` restores the file specified by `Path` and remembers that
+choice for this character. Profile selection works even with `AltToggle=0`.
+Profile files, FilterLevel and PingLevel remain shared.
+
+If a saved profile is missing or invalid on startup or character switch,
+the filter tries the base file without overwriting the saved profile name.
+After repairing the file, select it again with `/profile <name>`.
 
 ```text
 Show

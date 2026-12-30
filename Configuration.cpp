@@ -43,8 +43,7 @@ Settings ReadSettings(std::string_view profile) {
 		if (settings.wPath.empty()) throw std::invalid_argument("Empty Path");
 	}
 	if (!profile.empty()) settings.profile = profile;
-	if (settings.profile.size() > 64 ||
-		settings.profile.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != std::string::npos)
+	if (!Configuration::ValidProfile(settings.profile))
 		throw std::invalid_argument("Invalid profile name");
 	return settings;
 }
@@ -249,6 +248,17 @@ std::wstring Configuration::Source(uint32_t id) const {
 	return it == sources.end() ? L"" : it->second;
 }
 
+// Rollback is valid only within one character. No rule from the outgoing
+// character should apply if the incoming profile and the base filter fail.
+void Configuration::Deactivate() {
+	m_Loaded = false;
+	m_Settings = Settings{};
+	m_PlayHiddenDrops.reset();
+	sources.clear();
+	GlobalRules.clear();
+	GlobalStyles.clear();
+}
+
 bool Configuration::LoadSettings(std::string_view profile) {
 	if (!ItemFilter::IsTxtDataLoaded()) return false;
 	attempted = true;
@@ -256,7 +266,8 @@ bool Configuration::LoadSettings(std::string_view profile) {
 	reader.location = L"d2lootfilter.ini";
 	auto reject = [&](std::wstring_view reason) {
 		ERROR_LOG(std::format(L"{}: {}. {}", reader.location, reason,
-			m_Loaded ? L"Previous filter kept." : L"Filter inactive. Fix and /reload."));
+			m_Loaded ? L"Previous filter kept." :
+			(!profile.empty() && profile != "default") ? L"Profile not loaded." : L"Filter inactive. Fix and /reload."));
 		return false;
 	};
 	try {

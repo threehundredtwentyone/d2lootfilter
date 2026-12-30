@@ -113,13 +113,18 @@ static LabelMode labelMode = LabelMode::Off;
 static WPARAM pendingLabelKey = 0;
 
 static bool escapeHeld = false;
-static std::string labelCharacter;
+struct CharacterState {
+	std::string name;
+	LabelMode mode = LabelMode::Off;
+	std::string profile = "default";
+};
+static CharacterState selection;
 
 // Keep the old shared file untouched. Escape nonstandard name bytes so even
 // modded character names cannot introduce path separators or drive letters.
-static std::wstring LabelStateFile() {
+static std::wstring CharacterStateFile() {
 	std::wstring file = L"d2lootfilter-";
-	for (unsigned char c : labelCharacter) {
+	for (unsigned char c : selection.name) {
 		if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
 			(c >= '0' && c <= '9') || c == '_' || c == '-') file += c;
 		else file += std::format(L"%{:02X}", c);
@@ -127,27 +132,39 @@ static std::wstring LabelStateFile() {
 	return file + L".state";
 }
 
-static LabelMode ReadLabelMode() {
-	if (labelCharacter.empty()) return LabelMode::Off;
-	std::ifstream file(LabelStateFile().c_str(), std::ios::binary);
-	char data[16]{};
+static void ReadCharacterState(std::string_view name) {
+	selection = { std::string(name) };
+	if (name.empty()) return;
+	std::ifstream file(CharacterStateFile().c_str(), std::ios::binary);
+	char data[80]{};
 	file.read(data, sizeof(data));
-	if (!file.eof() || file.bad()) return LabelMode::Off;
-	const std::string_view value(data, static_cast<size_t>(file.gcount()));
-	if (value == "filtered") return LabelMode::Filtered;
-	if (value == "all") return LabelMode::All;
-	return LabelMode::Off;
+	if (!file.eof() || file.bad()) return;
+	std::string_view value(data, static_cast<size_t>(file.gcount()));
+	if (value.ends_with('\n')) value.remove_suffix(1);
+	if (value.ends_with('\r')) value.remove_suffix(1);
+	// Older files contain just the mode, without a profile line.
+	const auto split = value.find('\n');
+	auto mode = value.substr(0, split);
+	if (mode.ends_with('\r')) mode.remove_suffix(1);
+	if (mode == "filtered") selection.mode = LabelMode::Filtered;
+	else if (mode == "all") selection.mode = LabelMode::All;
+	else if (mode != "off") return;
+	if (split != value.npos && Configuration::ValidProfile(value.substr(split + 1)))
+		selection.profile = value.substr(split + 1);
 }
 
-static bool SaveLabelMode(LabelMode mode) {
+static bool SaveCharacterState() {
+	if (selection.name.empty()) return false;
+	const auto mode = selection.mode;
 	// Replace only a complete file, on the same volume. PlugY may unload us
 	// at shutdown, so save at selection time and keep DllMain free of I/O.
 	wchar_t temp[MAX_PATH];
 	if (!GetTempFileNameW(L".", L"d2l", 0, temp)) return false;
 	std::ofstream file(temp, std::ios::binary);
 	file << (mode == LabelMode::Filtered ? "filtered" : mode == LabelMode::All ? "all" : "off");
+	file << '\n' << selection.profile;
 	file.close();
-	if (file && MoveFileExW(temp, LabelStateFile().c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
+	if (file && MoveFileExW(temp, CharacterStateFile().c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
 	DeleteFileW(temp);
 	return false;
 }
@@ -217,17 +234,6 @@ static bool RevealAll() {
 }
 
 static void SetDisplay(LabelMode mode, WPARAM revealKey);
-
-static void SyncLabelCharacter() {
-	const auto* name = D2CLIENT_LabelKeys.character;
-	if (!name) return;
-	const auto length = strnlen(name, 16);
-	const std::string_view current(name, length < 16 ? length : 0);
-	if (labelCharacter == current) return;
-	labelCharacter = current;
-	pendingLabelKey = 0;
-	SetDisplay(ReadLabelMode(), 0);
-}
 
 static bool IsDrop(const Unit* item) {
 	return item->eItemAnimMode == ItemAnimationMode::GROUND ||
@@ -449,15 +455,32 @@ void ItemFilter::Initialize() {
 	Instance = std::make_unique<MakeUniqueEnabler>();
 }
 
+void ItemFilter::SyncCharacter() {
+	const char* name = D2CLIENT_LabelKeys.character;
+	const auto length = name ? strnlen(name, 16) : 0;
+	const std::string_view current = length && length < 16 ? std::string_view(name, length) : std::string_view{};
+	if (selection.name == current) return;
+
+	ReadCharacterState(current);
+	pendingLabelKey = 0;
+	heldRevealKey = 0;
+	m_Config.Deactivate();
+	if (ReloadFilter(selection.profile)) return;
+	// Keep the saved choice intact so a missing file can be restored.
+	if (selection.profile != "default" && ReloadFilter("default")) return;
+	muteHiddenDrops = false;
+	SetDisplay(LabelMode::Off, 0);
+	RefreshLiveItems();
+}
+
 bool ItemFilter::LoadSettings(std::string_view profile) {
 	if (!m_Config.LoadSettings(profile)) return false;
 	muteHiddenDrops = !m_Config.PlayHiddenDrops();
 	if (!m_Config.m_Settings.altToggle || !D2CLIENT_ShowItems) {
 		pendingLabelKey = 0;
-		labelCharacter.clear();
 		SetDisplay(LabelMode::Off, heldRevealKey);
 	} else {
-		SyncLabelCharacter();
+		SetDisplay(selection.mode, heldRevealKey);
 	}
 	return true;
 }
@@ -516,16 +539,14 @@ static void PollStackRules() {
 }
 
 void __stdcall ItemFilter::DrawGameUI() {
-	if (!m_Config.attempted && IsTxtDataLoaded()) {
-		ItemFilter::ReloadFilter();
-	}
 	if (!IsTxtDataLoaded()) {
 		// The client may clear its UI between games. Only key presses expire.
 		pendingLabelKey = 0;
 		heldRevealKey = 0;
 		escapeHeld = false;
-	} else if (D2CLIENT_ShowItems && IsLoaded() && m_Config.m_Settings.altToggle) {
-		SyncLabelCharacter();
+	} else {
+		SyncCharacter();
+		if (!m_Config.attempted) ReloadFilter();
 		if (labelMode != LabelMode::Off) SyncGroundLabels();
 	}
 	PollStackRules();
@@ -637,9 +658,7 @@ static void VisitLiveItems(Visitor visit) {
 	}
 }
 
-bool ItemFilter::ReloadFilter(std::string_view profile) {
-	if (!LoadSettings(profile)) return false;
-
+void ItemFilter::RefreshLiveItems() {
 	ITEM_ACTIONS.clear();
 	trackedItems.clear();
 	previousBag.clear();
@@ -649,6 +668,11 @@ bool ItemFilter::ReloadFilter(std::string_view profile) {
 	VisitLiveItems([](Unit* item) {
 		if (!trackedItems.contains(item)) RunRules(item);
 	});
+}
+
+bool ItemFilter::ReloadFilter(std::string_view profile) {
+	if (!LoadSettings(profile)) return false;
+	RefreshLiveItems();
 	const auto& name = m_Config.Profile();
 	INFO_LOG(std::format(L"Loaded {} ({} rules, PingLevel {}, FilterLevel {})",
 		std::wstring(name.begin(), name.end()), GlobalRules.size(), PingLevel(), FilterLevel()));
@@ -941,12 +965,16 @@ BOOL __stdcall ItemFilter::CallCommand(char* sCmd) {
 		return FALSE;
 	}
 	if (command == "/profile") {
+		if (IsTxtDataLoaded()) SyncCharacter();
 		if (argument.empty()) {
 			const auto& name = m_Config.Profile();
 			INFO_LOG(std::format(L"Profile: {}. Use /profile <name> or /profile default.",
 				IsLoaded() ? std::wstring(name.begin(), name.end()) : L"inactive"));
-		} else {
-			ReloadFilter(argument);
+		} else if (ReloadFilter(argument) && D2CLIENT_LabelKeys.character) {
+			selection.profile = m_Config.Profile();
+			if (!SaveCharacterState()) {
+				ERROR_LOG(L"Cannot save character profile. Selection applies to this session only.");
+			}
 		}
 		return FALSE;
 	}
@@ -1100,10 +1128,10 @@ LRESULT ItemFilter::WndProc(HWND hWnd, int msg, WPARAM wParam, LPARAM lParam) {
 	const bool alt = wParam == VK_MENU || wParam == VK_LMENU || wParam == VK_RMENU;
 	const bool rightAlt = wParam == VK_RMENU || (alt && (lParam & (1L << 24)));
 	const WPARAM key = alt ? VK_MENU : wParam;
+	if (D2CLIENT_ShowItems && m_Config.attempted && IsTxtDataLoaded()) SyncCharacter();
 	const bool labelKey = D2CLIENT_ShowItems && m_Config.m_Settings.altToggle && IsLoaded() &&
 		key && key < 255 && key != VK_ESCAPE && D2CLIENT_LabelKeys.Matches(key);
 
-	if (labelKey && IsTxtDataLoaded()) SyncLabelCharacter();
 	if (key == VK_ESCAPE) escapeHeld = down && labelMode != LabelMode::Off;
 	if (down) {
 		if (key != pendingLabelKey || rightAlt) pendingLabelKey = 0;
@@ -1139,8 +1167,11 @@ LRESULT ItemFilter::WndProc(HWND hWnd, int msg, WPARAM wParam, LPARAM lParam) {
 			}
 			const bool changed = mode != labelMode;
 			SetDisplay(mode, heldRevealKey);
-			if (changed && (labelCharacter.empty() || !SaveLabelMode(mode))) {
-				ERROR_LOG(L"Cannot save character display mode. Selection applies to this session only.");
+			if (changed) {
+				selection.mode = mode;
+				if (!SaveCharacterState()) {
+					ERROR_LOG(L"Cannot save character display mode. Selection applies to this session only.");
+				}
 			}
 			return result;
 		}

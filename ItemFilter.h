@@ -13,6 +13,8 @@ private:
 	inline static Configuration m_Config;
 
 	ItemFilter();
+	static void SyncCharacter();
+	static void RefreshLiveItems();
 
 	inline static bool DebugFlag = false;
 	inline static std::unique_ptr<ItemFilter> Instance = nullptr;

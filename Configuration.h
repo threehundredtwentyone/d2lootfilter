@@ -32,6 +32,11 @@ public:
 	// I/O and allocations from static destructors under the loader lock.
 	~Configuration() = default;
 
+	static bool ValidProfile(std::string_view name) {
+		return !name.empty() && name.size() <= 64 &&
+			name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == name.npos;
+	}
+	void Deactivate();
 	bool SaveSettings();
 	bool LoadSettings(std::string_view profile = {});
 	std::wstring Source(uint32_t id) const;

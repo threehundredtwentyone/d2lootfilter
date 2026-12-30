@@ -26,7 +26,7 @@ Danach beginnt der Durchlauf von vorn. Wenn du beide Felder leerst, ist der Umsc
 
 **Gespeicherte Anzeige pro Charakter** — Beim ersten Start mit einem Charakter ist die Daueranzeige aus. Der Filter merkt sich die zuletzt gewählte Stufe „Aus“, „Gefiltert“ oder „Alle“ für diesen Charakternamen über Spielwechsel und Neustarts hinweg. Ein Wechsel des Filterprofils, Alt-Tab und das kurzzeitige Einblenden mit Ende ändern die Auswahl nicht.
 
-Beim Umschalten entsteht neben `d2lootfilter.ini` eine Datei pro Charakter, etwa `d2lootfilter-Alex.state`. Gleichnamige Charaktere im selben Einstellungsordner teilen sich die Datei. Die bisherige gemeinsame Datei `d2lootfilter.state` bleibt erhalten und wird ignoriert. Fehlt die persönliche Datei oder ist ihr Inhalt ungültig, beginnt die Anzeige bei „Aus“. Bei einem Schreibfehler bleibt die neue Stufe im laufenden Spiel aktiv und die vorherige Datei erhalten. `AltToggle=0` setzt die gespeicherte Stufe nur aus.
+Beim Umschalten der Anzeige oder nach erfolgreicher Profilwahl speichert der Filter beide Einstellungen neben `d2lootfilter.ini` in einer Datei pro Charakter, etwa `d2lootfilter-Alex.state`. Aus älteren Dateien übernimmt er die Anzeigestufe und verwendet zunächst das Standardprofil. Gleichnamige Charaktere im selben Einstellungsordner teilen sich die Datei. Die bisherige gemeinsame Datei `d2lootfilter.state` bleibt erhalten und wird ignoriert. Fehlt die persönliche Datei oder ist ihr Inhalt ungültig, beginnt die Anzeige bei „Aus“. Bei einem Schreibfehler bleibt die neue Stufe im laufenden Spiel aktiv und die vorherige Datei erhalten. `AltToggle=0` setzt die gespeicherte Stufe nur aus.
 
 **Spieltest für Escape** — In der freien Spielwelt ohne offene Seitenfenster einmal Escape drücken. Das Spielmenü soll sich sofort öffnen. Die Bodenanzeige pausiert. Das Menü einmal mit Escape, beim nächsten Versuch per Maus schließen. Die gewählte Stufe soll jeweils zurückkehren. Dies in „Aus“, „Gefiltert“ und „Alle“ testen. Bei geöffnetem Inventar schließt Escape zuerst das Inventar.
 
@@ -44,11 +44,15 @@ Beim Umschalten entsteht neben `d2lootfilter.ini` eine Datei pro Charakter, etwa
 
 ### Profile und Neuladen
 
+Auf dem unterstützten 1.13c-Client merkt sich der Filter die letzte erfolgreiche Profilwahl je Charaktername, auch mit `AltToggle=0`. Die Profildateien bleiben gemeinsam nutzbar. Änderungen an einer Profildatei gelten für alle Charaktere, die sie verwenden. `FilterLevel` und `PingLevel` bleiben gemeinsame Einstellungen.
+
 - **/profile farming** lädt `profiles/farming.filter`. Das Beispiel ergänzt das Itemlevel bei seltenen und einzigartigen Gegenständen. Anschließend wendet es über `Include "../item.filter"` die gewohnten Regeln an. Spätere Namensersetzungen können den Zusatz überschreiben.
-- **/profile** meldet das aktuelle Profil. **/profile default** kehrt zur Basisdatei zurück. Beim nächsten Spielstart gilt wieder der Standard. Profilnamen dürfen aus 1 bis 64 Buchstaben von A bis Z, Ziffern, Unterstrichen oder Bindestrichen bestehen.
+- **/profile** meldet das aktuelle Profil. **/profile default** kehrt zur Basisdatei zurück und speichert diese Wahl für den aktuellen Charakter. Profilnamen dürfen aus 1 bis 64 Buchstaben von A bis Z, Ziffern, Unterstrichen oder Bindestrichen bestehen.
 - **/reload** oder **Strg + R** lädt das aktive Profil samt eingebundener Dateien erneut. Auf dem Boden liegende Gegenstände sollen keine erneuten Chatmeldungen auslösen.
-- **/profile fehlt** prüft die Fehlerbehandlung, sofern dieses Profil nicht existiert. Die vorherige Auswahl und die Darstellung müssen erhalten bleiben. Beim ersten Start mit fehlerhaftem Filter bleibt der Loot ungefiltert. Nach der Korrektur erneut **/reload** eingeben.
+- **/profile fehlt** prüft die Fehlerbehandlung, sofern dieses Profil nicht existiert. Die vorherige Auswahl und die Darstellung müssen erhalten bleiben. Fehlt beim Start oder Charakterwechsel das gespeicherte Profil oder enthält es Fehler, lädt der Filter vorübergehend die Basisdatei. Die gespeicherte Auswahl bleibt erhalten. Ist auch die Basisdatei fehlerhaft, bleiben alle Funde sichtbar. Nach der Korrektur das Profil mit **/profile farming** oder dem eigenen Profilnamen erneut laden.
 - **/debug** nennt die Regelnummern nach dem Einfügen aller Dateien. **/test 123** zeigt für eine vorhandene Regel am Gegenstand unter dem Mauszeiger auch die ursprüngliche Datei und Zeile.
+
+**Spieltest für Profile** — Mit Charakter A `/profile farming` eingeben, mit B `/profile default`. Nach einem Charakterwechsel und einem vollständigen Neustart mit `/profile` jeweils die Auswahl prüfen. Die Anzeigestufen beider Charaktere sollen unverändert bleiben.
 
 ## Eigene Filter aufteilen
 
