@@ -329,14 +329,16 @@ logs them to `d2lootfilter-errors.log` if the directory is writable.
 
 On supported 1.13c clients, tap **left Alt** to cycle between filtered ground
 labels, all ground labels and normal hover-only display. Release the key after
-each tap. Ground labels pause while a side panel is open so inventory and
-vendor tooltips can be displayed. Closing the last panel, including with Escape,
-restores the selected label mode. Escape in the open world or switching to
-another application resets the display. AltGr and keyboard shortcuts do not
-advance the cycle. When no ground label is
-under the cursor, both toggle modes preserve the current world target so you
-can still see names on chests, doors and exits. A hovered loot label takes
-priority. Verify both item pickup and object interaction in game.
+each tap. With only the inventory open, the selected labels stay on the left
+while you inspect items on the right. You can still cycle modes with left Alt.
+Labels pause for vendors, the stash and other panels, or if the client's
+inventory flag cannot be verified. Closing a panel with Escape or a click
+keeps the selected mode. Escape in the open world or switching to another
+application resets the display. AltGr and keyboard shortcuts do not advance
+the cycle. When no ground label is under the cursor, both toggle modes
+preserve the current world target so you can still see names on chests,
+doors and exits. A hovered loot label takes priority. Verify both item
+pickup and object interaction in game.
 
 To restore the game's usual hold behavior, set `AltToggle=0` under `[Setting]`
 and run `/reload`. Clients without the verified 1.13c layout retain that behavior.

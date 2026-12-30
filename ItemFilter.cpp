@@ -45,6 +45,15 @@ static BOOL* InstallLabelToggle() {
 		memcmp(site, decision, sizeof(decision))) return nullptr;
 	if (!Hooking::SetCall(site, &ItemFilter::CheckLabelHover_STUB_113c, 6)) return nullptr;
 	D2CLIENT_PanelLayout = reinterpret_cast<const uint32_t*>(layout);
+
+	// Verify the inventory UI flag separately. If another plugin changed this
+	// check, keep the previous pause-on-panels behavior and the Alt cycle.
+	const auto* inventoryCheck = reinterpret_cast<const BYTE*>(DLLBASE_D2CLIENT + 0xC3ADF);
+	const auto inventoryFlag = DLLBASE_D2CLIENT + 0xFAD84;
+	if (inventoryCheck[0] == 0x39 && inventoryCheck[1] == 0x1D &&
+		!memcmp(inventoryCheck + 2, &inventoryFlag, sizeof(inventoryFlag)) &&
+		inventoryCheck[6] == 0x75 && inventoryCheck[7] == 0x30)
+		D2CLIENT_InventoryOpen = reinterpret_cast<const BOOL*>(inventoryFlag);
 	return reinterpret_cast<BOOL*>(flag);
 }
 
@@ -59,7 +68,11 @@ static bool PanelOpen() {
 // labelMode is the user selection. The game can clear its display flag
 // independently while opening inventory, vendors, stash or other panels.
 static void SyncGroundLabels() {
-	const BOOL visible = labelMode != LabelMode::Off && !PanelOpen();
+	// The native renderer clips loot to the left half for a right-side inventory.
+	// A vendor or stash can also set InventoryOpen, but occupies both halves.
+	const bool inventoryOnly = D2CLIENT_PanelLayout && *D2CLIENT_PanelLayout == 1 &&
+		D2CLIENT_InventoryOpen && *D2CLIENT_InventoryOpen;
+	const BOOL visible = labelMode != LabelMode::Off && (!PanelOpen() || inventoryOnly);
 	if (D2CLIENT_ShowItems && *D2CLIENT_ShowItems != visible) *D2CLIENT_ShowItems = visible;
 }
 
@@ -68,8 +81,8 @@ static void SyncGroundLabels() {
 // Preserve the current world target during a toggle, never a previous frame's.
 static BOOL __stdcall KeepHoverTooltip() {
 	if (labelMode == LabelMode::Off) return FALSE;
-	// Ground labels run before DrawGameUI. On a panel transition the last
-	// label pass must not erase the UI tooltip. Never dereference its item.
+	// The inventory has already drawn its tooltip when the ground-label pass
+	// finishes. Preserve it on every frame without dereferencing the UI item.
 	if (D2CLIENT_GetHoverItem && *D2CLIENT_GetHoverItem) return TRUE;
 	using GetTarget = Unit* (__stdcall*)();
 	const auto* target = reinterpret_cast<GetTarget>(D2CLIENT_fpGroundHoverUnit)();
