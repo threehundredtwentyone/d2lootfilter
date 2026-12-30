@@ -249,7 +249,13 @@ static void testDropSounds() {
     std::wcout << L"Drop audio, toggle, debug and hook restoration passed" << std::endl;
 }
 
-static LRESULT __stdcall forwardMessage(HWND, int msg, WPARAM key, LPARAM) {
+static BOOL* simulateMenu = nullptr;
+static LRESULT __stdcall forwardMessage(HWND, int msg, WPARAM key, LPARAM flags) {
+    if (simulateMenu && msg == WM_KEYDOWN && key == VK_ESCAPE && !(flags & (1L << 30))) {
+        // 1.13c dismisses Show Items instead of opening the menu if still set.
+        if (*D2CLIENT_ShowItems) *D2CLIENT_ShowItems = FALSE;
+        else *simulateMenu = !*simulateMenu;
+    }
     // The native handler clears Show Items on release, before the toggle.
     if (D2CLIENT_ShowItems && D2CLIENT_LabelKeys.Matches(key) && !D2CLIENT_LabelKeys.Blocked())
         *D2CLIENT_ShowItems = msg == WM_SYSKEYDOWN || msg == WM_KEYDOWN;
@@ -309,7 +315,17 @@ static void testLabelKeyLayout() {
     put(0x38C01, base + 0x11A754);
     put(0xF50CC, base + 0x3B230);
     put(0xF50D0, base + 0x3AEA0);
+    image[0x3C892] = 0xA1;
+    put(0x3C893, base + 0xFADA4);
+    image[0x38F65] = image[0x38F72] = 0x68;
+    put(0x38F66, base + 0x119928);
+    put(0x38F73, base + 0xD6858);
+    memcpy(image.data() + 0xD6858, "%s%s.key", 9);
     const auto controls = D2LabelKeys::Read113c(base);
+    assert(controls.character == reinterpret_cast<const char*>(base + 0x119928));
+    image[0x38F66] ^= 1;
+    assert(!D2LabelKeys::Read113c(base).character);
+    image[0x38F66] ^= 1;
     assert(controls.bindings && !controls.Blocked());
     const D2KeyBinding last{0x25, 'X', 0};
     memcpy(image.data() + 0x11A754 - sizeof(last), &last, sizeof(last));
@@ -323,6 +339,9 @@ static void testLabelKeyLayout() {
         image[offset] ^= 1;
         auto fallback = D2LabelKeys::Read113c(base);
         assert(!fallback.bindings && fallback.Matches(VK_MENU) && !fallback.Matches('X'));
+        put(0xFADA4, 1);
+        assert(fallback.Blocked());
+        put(0xFADA4, 0);
         image[offset] ^= 1;
     }
 }
@@ -431,7 +450,8 @@ static void testAltCycle() {
     D2KeyBinding keys[D2LabelKeys::Count]{};
     BOOL chat = FALSE, menu = FALSE;
     uint32_t inputMode = 0;
-    D2CLIENT_LabelKeys = { keys, &chat, &menu, &inputMode };
+    std::filesystem::remove("d2lootfilter-TestHero.state");
+    D2CLIENT_LabelKeys = { keys, &chat, &menu, &inputMode, "TestHero" };
     auto& first = keys[72];
     auto& second = keys[73];
     first = {0x25, VK_SPACE, 1};
@@ -441,10 +461,37 @@ static void testAltCycle() {
         message(WM_KEYDOWN, key, 1L << 30);
         message(WM_KEYUP, key);
     };
+    auto checkEscape = [&](bool visible, bool all) {
+        simulateMenu = &menu;
+        message(WM_KEYDOWN, VK_ESCAPE);
+        assert(menu && !labels);
+        message(WM_KEYDOWN, VK_ESCAPE, 1L << 30);
+        message(WM_CANCELMODE, 0);
+        message(WM_KEYUP, VK_ESCAPE);
+        for (int i = 0; i < 3; ++i) {
+            ItemFilter::DrawGameUI();
+            assert(menu && !labels);
+        }
+        press(VK_SPACE); // no mode changes inside the menu
+        message(WM_KEYDOWN, VK_ESCAPE);
+        assert(!menu);
+        message(WM_KEYUP, VK_ESCAPE);
+        expect(visible, all);
+        message(WM_KEYDOWN, VK_ESCAPE);
+        assert(menu && !labels);
+        ItemFilter::DrawGameUI();
+        menu = FALSE; // resume via mouse even if the menu consumed key-up
+        expect(visible, all);
+        simulateMenu = nullptr;
+    };
+    checkEscape(false, false);
     press(VK_SPACE);
     expect(true, false);
+    checkEscape(true, false);
     tap();
     expect(true, true);
+    checkEscape(true, true);
+    std::wcout << L"Single Escape opens and closes the menu in all display modes passed" << std::endl;
     press(VK_SPACE);
     expect(false, false);
     second.key = 'V';
@@ -490,6 +537,7 @@ static void testAltCycle() {
     press(VK_END);
     expect(false, false);
     D2CLIENT_LabelKeys = {}; // signature mismatch retains left Alt
+    D2CLIENT_LabelKeys.character = "TestHero";
     std::wcout << L"Show Items bindings, live changes, chat, menu and End priority passed" << std::endl;
 
     // All three steps also work without closing the inventory.
@@ -541,6 +589,8 @@ static void testAltCycle() {
     message(WM_SYSKEYUP);
     expect(true, true);
     message(WM_KEYDOWN, VK_ESCAPE);
+    assert(!labels);
+    message(WM_KEYUP, VK_ESCAPE);
     expect(true, true);
     message(WM_SYSKEYDOWN);
     *D2CLIENT_UIVar_Game = FALSE;
@@ -565,6 +615,7 @@ static void testAltCycle() {
     tap();
     expect(false, false);
     D2CLIENT_ShowItems = nullptr;
+    D2CLIENT_LabelKeys = {};
     D2CLIENT_PanelLayout = nullptr;
     D2CLIENT_InventoryOpen = nullptr;
     std::ofstream("d2lootfilter.ini") << "[Setting]\nPath=item.filter\nPingLevel=3\nFilterLevel=2\n";
@@ -712,8 +763,13 @@ static void testExampleFilter(ItemDataTbl& items, const char* extra) {
 
 // run.cmd launches a fresh process for every step in an isolated directory.
 static void testLabelRestart(std::string_view step) {
-    constexpr auto state = "d2lootfilter.state";
-    if (step == "initial") std::filesystem::remove(state);
+    constexpr auto state = "d2lootfilter-Alex.state";
+    if (step == "initial") {
+        std::filesystem::remove(state);
+        std::filesystem::remove("d2lootfilter-Blair.state");
+        std::ofstream("d2lootfilter.state") << "all"; // old shared value must not leak
+    }
+    D2CLIENT_LabelKeys.character = "Alex";
     if (step == "invalid") std::ofstream(state) << "all-invalid";
     const bool disabled = step == "disabled";
     std::ofstream("d2lootfilter.ini") << "[Setting]\nAltToggle=" << !disabled << "\n";
@@ -740,7 +796,34 @@ static void testLabelRestart(std::string_view step) {
     const bool all = step == "all";
     const bool visible = all || step == "filtered" || step == "locked";
     expect(visible, all);
-    if (disabled || step == "off" || step == "invalid") return;
+    if (disabled || step == "invalid") return;
+    if (step == "off") {
+        D2CLIENT_LabelKeys.character = "Blair";
+        expect(true, true);
+        std::string old;
+        std::ifstream("d2lootfilter.state") >> old;
+        assert(old == "all");
+        return;
+    }
+    if (step == "filtered") {
+        key(WM_SYSKEYDOWN, VK_MENU);
+        D2CLIENT_LabelKeys.character = "Blair";
+        key(WM_SYSKEYUP, VK_MENU); // the previous character's key press expires
+        expect(false, false);
+        for (int i = 0; i < 2; ++i) {
+            key(WM_SYSKEYDOWN, VK_MENU);
+            key(WM_SYSKEYUP, VK_MENU);
+        }
+        expect(true, true);
+        D2CLIENT_LabelKeys.character = "";
+        expect(false, false);
+        D2CLIENT_LabelKeys.character = "Alex";
+        expect(true, false);
+        D2CLIENT_LabelKeys.character = "Blair";
+        expect(true, true);
+        D2CLIENT_LabelKeys.character = "Alex";
+        expect(true, false);
+    }
     if (step == "initial") assert(!std::filesystem::exists(state));
     HANDLE lock = INVALID_HANDLE_VALUE;
     if (step == "locked") {
@@ -752,7 +835,7 @@ static void testLabelRestart(std::string_view step) {
     expect(!all, visible && !all);
     if (step == "locked") {
         CloseHandle(lock);
-        assert(errors == 1 && lastError.find(L"d2lootfilter.state") != std::wstring::npos);
+        assert(errors == 1 && lastError.find(L"Cannot save character display mode") != std::wstring::npos);
         assert(ItemFilter::ReloadFilter());
         expect(true, true); // even on reload the live selection must survive a failed save
         return;

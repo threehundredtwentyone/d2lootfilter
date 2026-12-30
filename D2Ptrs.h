@@ -99,6 +99,7 @@ struct D2LabelKeys {
 	const BOOL* chat = nullptr;
 	const BOOL* menu = nullptr;
 	const uint32_t* inputMode = nullptr;
+	const char* character = nullptr; // 16-byte name used by the client's .key files
 
 	static D2LabelKeys Read113c(uintptr_t base);
 	bool Matches(WPARAM key) const;

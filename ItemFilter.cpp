@@ -26,6 +26,22 @@ static WPARAM heldRevealKey = 0;
 // Use the same live binding table as the game's keyboard dispatcher. Check
 // its bounds, entry stride and Show Items callbacks before reading the table.
 D2LabelKeys D2LabelKeys::Read113c(uintptr_t base) {
+	D2LabelKeys result;
+	// Verify the name passed to the game's "%s%s.key" format independently.
+	const auto name = base + 0x119928;
+	const auto format = base + 0xD6858;
+	const auto* path = reinterpret_cast<const BYTE*>(base + 0x38F65);
+	if (path[0] == 0x68 && !memcmp(path + 1, &name, sizeof(name)) &&
+		path[13] == 0x68 && !memcmp(path + 14, &format, sizeof(format)) &&
+		!memcmp(reinterpret_cast<const char*>(format), "%s%s.key", 9))
+		result.character = reinterpret_cast<const char*>(name);
+
+	// Esc must still work when a modified key dispatcher falls back to Alt.
+	const auto menu = base + 0xFADA4;
+	const auto* menuCheck = reinterpret_cast<const BYTE*>(base + 0x3C892);
+	if (menuCheck[0] == 0xA1 && !memcmp(menuCheck + 1, &menu, sizeof(menu)))
+		result.menu = reinterpret_cast<const BOOL*>(menu);
+
 	const auto table = base + 0x11A2E0;
 	const auto end = table + Count * sizeof(D2KeyBinding);
 	const auto* scan = reinterpret_cast<const BYTE*>(base + 0x38BC8);
@@ -33,11 +49,12 @@ D2LabelKeys D2LabelKeys::Read113c(uintptr_t base) {
 	const auto* handlers = reinterpret_cast<const uintptr_t*>(base + 0xF4F10 + ShowItems * 12);
 	if (scan[0] != 0xB9 || memcmp(scan + 1, &table, sizeof(table)) ||
 		memcmp(scan + 0x33, next, sizeof(next)) || memcmp(scan + 0x39, &end, sizeof(end)) ||
-		handlers[0] != base + 0x3B230 || handlers[1] != base + 0x3AEA0) return {};
-	return { reinterpret_cast<const D2KeyBinding*>(table),
-		reinterpret_cast<const BOOL*>(base + 0xFAD94),
-		reinterpret_cast<const BOOL*>(base + 0xFADA4),
-		reinterpret_cast<const uint32_t*>(base + 0x11C434) };
+		handlers[0] != base + 0x3B230 || handlers[1] != base + 0x3AEA0) return result;
+	result.bindings = reinterpret_cast<const D2KeyBinding*>(table);
+	result.chat = reinterpret_cast<const BOOL*>(base + 0xFAD94);
+	if (!result.menu) result.menu = reinterpret_cast<const BOOL*>(menu);
+	result.inputMode = reinterpret_cast<const uint32_t*>(base + 0x11C434);
+	return result;
 }
 
 bool D2LabelKeys::Matches(WPARAM key) const {
@@ -52,7 +69,7 @@ bool D2LabelKeys::Matches(WPARAM key) const {
 }
 
 bool D2LabelKeys::Blocked() const {
-	return bindings && (*chat || *menu || *inputMode == 2);
+	return (menu && *menu) || (bindings && (*chat || *inputMode == 2));
 }
 
 // The 1.13c client checks UI flag 13 right before drawing ground labels.
@@ -95,12 +112,24 @@ enum class LabelMode { Off, Filtered, All };
 static LabelMode labelMode = LabelMode::Off;
 static WPARAM pendingLabelKey = 0;
 
-// One selection per filter installation, independent of character key bindings
-// and filter profiles. Never rewrite a user's INI on a key press.
-static constexpr wchar_t labelStateFile[] = L"d2lootfilter.state";
+static bool escapeHeld = false;
+static std::string labelCharacter;
+
+// Keep the old shared file untouched. Escape nonstandard name bytes so even
+// modded character names cannot introduce path separators or drive letters.
+static std::wstring LabelStateFile() {
+	std::wstring file = L"d2lootfilter-";
+	for (unsigned char c : labelCharacter) {
+		if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+			(c >= '0' && c <= '9') || c == '_' || c == '-') file += c;
+		else file += std::format(L"%{:02X}", c);
+	}
+	return file + L".state";
+}
 
 static LabelMode ReadLabelMode() {
-	std::ifstream file(labelStateFile, std::ios::binary);
+	if (labelCharacter.empty()) return LabelMode::Off;
+	std::ifstream file(LabelStateFile().c_str(), std::ios::binary);
 	char data[16]{};
 	file.read(data, sizeof(data));
 	if (!file.eof() || file.bad()) return LabelMode::Off;
@@ -118,7 +147,7 @@ static bool SaveLabelMode(LabelMode mode) {
 	std::ofstream file(temp, std::ios::binary);
 	file << (mode == LabelMode::Filtered ? "filtered" : mode == LabelMode::All ? "all" : "off");
 	file.close();
-	if (file && MoveFileExW(temp, labelStateFile, MOVEFILE_REPLACE_EXISTING)) return true;
+	if (file && MoveFileExW(temp, LabelStateFile().c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
 	DeleteFileW(temp);
 	return false;
 }
@@ -134,7 +163,12 @@ static void SyncGroundLabels() {
 	// A vendor or stash can also set InventoryOpen, but occupies both halves.
 	const bool inventoryOnly = D2CLIENT_PanelLayout && *D2CLIENT_PanelLayout == 1 &&
 		D2CLIENT_InventoryOpen && *D2CLIENT_InventoryOpen;
-	const BOOL visible = labelMode != LabelMode::Off && (!PanelOpen() || inventoryOnly);
+	// Esc dismisses Show Items before opening the menu. Leave it cleared
+	// throughout native key processing and until the menu is actually closed.
+	const bool menuOpen = D2CLIENT_LabelKeys.menu && *D2CLIENT_LabelKeys.menu;
+	if (menuOpen) escapeHeld = false; // the menu may consume the key-up
+	const BOOL visible = labelMode != LabelMode::Off && !escapeHeld && !menuOpen &&
+		(!PanelOpen() || inventoryOnly);
 	if (D2CLIENT_ShowItems && *D2CLIENT_ShowItems != visible) *D2CLIENT_ShowItems = visible;
 }
 
@@ -183,6 +217,17 @@ static bool RevealAll() {
 }
 
 static void SetDisplay(LabelMode mode, WPARAM revealKey);
+
+static void SyncLabelCharacter() {
+	const auto* name = D2CLIENT_LabelKeys.character;
+	if (!name) return;
+	const auto length = strnlen(name, 16);
+	const std::string_view current(name, length < 16 ? length : 0);
+	if (labelCharacter == current) return;
+	labelCharacter = current;
+	pendingLabelKey = 0;
+	SetDisplay(ReadLabelMode(), 0);
+}
 
 static bool IsDrop(const Unit* item) {
 	return item->eItemAnimMode == ItemAnimationMode::GROUND ||
@@ -405,14 +450,14 @@ void ItemFilter::Initialize() {
 }
 
 bool ItemFilter::LoadSettings(std::string_view profile) {
-	const bool wasEnabled = IsLoaded() && m_Config.m_Settings.altToggle;
 	if (!m_Config.LoadSettings(profile)) return false;
 	muteHiddenDrops = !m_Config.PlayHiddenDrops();
 	if (!m_Config.m_Settings.altToggle || !D2CLIENT_ShowItems) {
 		pendingLabelKey = 0;
+		labelCharacter.clear();
 		SetDisplay(LabelMode::Off, heldRevealKey);
-	} else if (!wasEnabled) {
-		SetDisplay(ReadLabelMode(), heldRevealKey);
+	} else {
+		SyncLabelCharacter();
 	}
 	return true;
 }
@@ -478,8 +523,10 @@ void __stdcall ItemFilter::DrawGameUI() {
 		// The client may clear its UI between games. Only key presses expire.
 		pendingLabelKey = 0;
 		heldRevealKey = 0;
-	} else if (labelMode != LabelMode::Off) {
-		SyncGroundLabels();
+		escapeHeld = false;
+	} else if (D2CLIENT_ShowItems && IsLoaded() && m_Config.m_Settings.altToggle) {
+		SyncLabelCharacter();
+		if (labelMode != LabelMode::Off) SyncGroundLabels();
 	}
 	PollStackRules();
 	D2CLIENT_DrawGameUI();
@@ -1039,6 +1086,7 @@ static bool IsSingleKey(WPARAM key, LPARAM flags) {
 LRESULT ItemFilter::WndProc(HWND hWnd, int msg, WPARAM wParam, LPARAM lParam) {
 	const bool lostFocus = msg == WM_KILLFOCUS ||
 		((msg == WM_ACTIVATEAPP || msg == WM_ACTIVATE) && LOWORD(wParam) == 0);
+	if (lostFocus) escapeHeld = false;
 	if (lostFocus || msg == WM_CANCELMODE) {
 		// Menus can cancel mouse capture without the game losing focus.
 		pendingLabelKey = 0;
@@ -1055,6 +1103,8 @@ LRESULT ItemFilter::WndProc(HWND hWnd, int msg, WPARAM wParam, LPARAM lParam) {
 	const bool labelKey = D2CLIENT_ShowItems && m_Config.m_Settings.altToggle && IsLoaded() &&
 		key && key < 255 && key != VK_ESCAPE && D2CLIENT_LabelKeys.Matches(key);
 
+	if (labelKey && IsTxtDataLoaded()) SyncLabelCharacter();
+	if (key == VK_ESCAPE) escapeHeld = down && labelMode != LabelMode::Off;
 	if (down) {
 		if (key != pendingLabelKey || rightAlt) pendingLabelKey = 0;
 		if (lParam & (1L << 30)) return D2WIN_WndProc(hWnd, msg, wParam, lParam);
@@ -1089,8 +1139,8 @@ LRESULT ItemFilter::WndProc(HWND hWnd, int msg, WPARAM wParam, LPARAM lParam) {
 			}
 			const bool changed = mode != labelMode;
 			SetDisplay(mode, heldRevealKey);
-			if (changed && !SaveLabelMode(mode)) {
-				ERROR_LOG(L"Cannot save d2lootfilter.state. Display mode changed for this session only.");
+			if (changed && (labelCharacter.empty() || !SaveLabelMode(mode))) {
+				ERROR_LOG(L"Cannot save character display mode. Selection applies to this session only.");
 			}
 			return result;
 		}

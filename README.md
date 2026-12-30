@@ -345,12 +345,16 @@ preserve the current world target so you can still see names on chests,
 doors and exits. A hovered loot label takes priority. Verify both item
 pickup and object interaction in game.
 
-The last selection (off, filtered or all) persists across games and restarts.
-All characters and profiles using the same settings directory share it.
-Only a deliberate toggle saves the selection to `d2lootfilter.state` beside
-`d2lootfilter.ini`. Escape, focus changes and temporary reveals leave it intact.
-A missing or invalid state starts in off mode. A failed save keeps the current
-selection in memory and leaves the previous file intact.
+The selection (off, filtered or all) persists across games and restarts for
+each character name in the settings directory. All filter profiles for that
+character use the same file, e.g. `d2lootfilter-Alex.state`. The old shared
+`d2lootfilter.state` is ignored and left intact. Missing or invalid files
+start in off mode. Only a deliberate toggle saves the selection. A failed
+save keeps the current selection in memory and the previous file intact.
+
+Escape suspends labels so the game can close a panel or open the game menu
+on the first press. The selected mode resumes after the menu closes. Focus
+changes and temporary reveals also leave the selection intact.
 
 To restore the game's usual hold behavior, set `AltToggle=0` under `[Setting]`
 and run `/reload`. Clients without the verified 1.13c layout retain that behavior.
