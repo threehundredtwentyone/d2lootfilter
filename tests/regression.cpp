@@ -9,6 +9,7 @@ static Unit item{};
 static Unit* live = &item;
 static int draws, palette, errors;
 static std::wstring lastStatus, lastError;
+static std::vector<std::wstring> labelMessages;
 static void __stdcall draw(uint32_t, uint32_t, uint32_t, uint32_t, uint8_t color, DrawMode) {
     ++draws;
     palette = color;
@@ -56,6 +57,7 @@ static uint32_t __stdcall statValue(const Unit* u, Stat stat, uint16_t) {
 static void __stdcall report(const wchar_t* text, TextColor color) {
     if (color == TextColor::YELLOW) {
         lastStatus = text;
+        if (lastStatus.starts_with(L"Anzeigestufe: ")) labelMessages.push_back(lastStatus);
         return;
     }
     lastError = text;
@@ -843,6 +845,101 @@ static void testProfileRestart(std::string_view step) {
     }
 }
 
+static void __stdcall freePlayer(Unit*) {}
+
+static void testLevelRestart(bool first) {
+    auto command = [](std::string value) { assert(!ItemFilter::CallCommand(value.data())); };
+    auto contents = [](const char* path) {
+        std::ifstream f(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(f), {});
+    };
+    constexpr auto state = "d2lootfilter-Alex.state";
+    if (first) {
+        std::ofstream(state) << "filtered\nfarm";
+        std::filesystem::remove("d2lootfilter-Blair.state");
+    }
+    std::filesystem::create_directories("profiles");
+    std::ofstream("profiles/farm.filter") <<
+        "Hide\n Stats \"Filter Level\" >= 5\nShow\n ChatNotify \"Ping Level\" >= 2\n";
+    std::ofstream("d2lootfilter.ini") << "[Setting]\nFilterLevel=3\nPingLevel=4\n";
+    const auto ini = contents("d2lootfilter.ini");
+    auto expect = [&](const char* hero, int filter, int ping) {
+        D2CLIENT_LabelKeys.character = hero;
+        ItemFilter::DrawGameUI();
+        assert(ItemFilter::IsLoaded() && ItemFilter::FilterLevel() == filter && ItemFilter::PingLevel() == ping);
+        assert(contents("d2lootfilter.ini") == ini);
+    };
+    D2CLIENT_GetPlayerUnit = getPlayer;
+    D2COMMON_UNITS_FreeUnit = freePlayer;
+    if (first) {
+        expect("Alex", 3, 4);
+        assert(labelMessages.size() == 1 && labelMessages.back() == L"Anzeigestufe: Gefiltert");
+        assert(ITEM_ACTIONS.at(99).bChatAlert);
+        command("/pl 0");
+        assert(!ITEM_ACTIONS.at(99).bChatAlert);
+        command("/filterlevel 7");
+        assert(item.dwFlagEx & static_cast<uint32_t>(UnitFlagEx::NODRAW));
+        command("/reload");
+        expect("Alex", 7, 0);
+        assert(labelMessages.size() == 1);
+        auto tap = [](const wchar_t* expected) {
+            const auto before = labelMessages.size();
+            ItemFilter::WndProc(nullptr, WM_SYSKEYDOWN, VK_MENU, 0);
+            ItemFilter::WndProc(nullptr, WM_SYSKEYDOWN, VK_MENU, 1L << 30);
+            assert(labelMessages.size() == before);
+            ItemFilter::WndProc(nullptr, WM_SYSKEYUP, VK_MENU, 0);
+            ItemFilter::DrawGameUI();
+            assert(labelMessages.size() == before + 1 && labelMessages.back() == expected);
+        };
+        tap(L"Anzeigestufe: Alle");
+        tap(L"Anzeigestufe: Aus");
+        tap(L"Anzeigestufe: Gefiltert");
+        expect("Blair", 3, 4);
+        assert(labelMessages.size() == 5 && labelMessages.back() == L"Anzeigestufe: Aus");
+        command("/fl 0");
+        command("/pinglevel 9");
+        command("/profile farm");
+        expect("Blair", 0, 9);
+        assert(labelMessages.size() == 5 && ITEM_ACTIONS.at(99).bChatAlert);
+        expect("Alex", 7, 0);
+        assert(contents(state) == "DisplayMode=filtered\nProfile=farm\nFilterLevel=7\nPingLevel=0\n");
+        assert(!errors);
+    } else {
+        expect("Alex", 7, 0);
+        assert(ITEM_ACTIONS.at(99).bHide && labelMessages.size() == 1);
+        uint32_t panel = 3;
+        D2CLIENT_PanelLayout = &panel;
+        *D2CLIENT_UIVar_Game = FALSE;
+        ItemFilter::DrawGameUI();
+        *D2CLIENT_UIVar_Game = TRUE;
+        panel = 0;
+        expect("Alex", 7, 0);
+        assert(labelMessages.size() == 1);
+        ItemFilter::UNITS_FreeUnit(&stacks[0]);
+        expect("Alex", 7, 0);
+        assert(labelMessages.size() == 1);
+        // Same address, same character, new game without an intervening UI frame.
+        ItemFilter::UNITS_FreeUnit(&player);
+        expect("Alex", 7, 0);
+        assert(labelMessages.size() == 2 && labelMessages.back() == L"Anzeigestufe: Gefiltert");
+        HANDLE lock = CreateFileA(state, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        assert(lock != INVALID_HANDLE_VALUE);
+        command("/fl 2");
+        CloseHandle(lock);
+        command("/pl -1");
+        command("/fl 2147483648");
+        assert(errors == 3);
+        expect("Alex", 7, 0);
+        expect("Blair", 0, 9);
+        assert(ITEM_ACTIONS.at(99).bChatAlert);
+        std::ofstream("d2lootfilter-Casey.state") <<
+            "DisplayMode=all\nProfile=farm\nFilterLevel=-1\nPingLevel=2\n";
+        expect("Casey", 3, 2);
+        assert(labelMessages.back() == L"Anzeigestufe: Alle");
+        std::wcout << L"Personal levels, legacy defaults, restart, live rules and display messages passed" << std::endl;
+    }
+}
+
 // run.cmd launches a fresh process for every step in an isolated directory.
 static void testLabelRestart(std::string_view step) {
     constexpr auto state = "d2lootfilter-Alex.state";
@@ -868,6 +965,7 @@ static void testLabelRestart(std::string_view step) {
     D2CLIENT_ServerSideUnitHashTables = server;
     D2CLIENT_ClientSideUnitHashTables = nullptr;
     if (step.starts_with("profile-")) return testProfileRestart(step);
+    if (step.starts_with("level-")) return testLevelRestart(step == "level-save");
     auto expect = [&](bool visible, bool all) {
         ItemFilter::DrawGameUI();
         assert(ItemFilter::IsLoaded() && bool(labels) == visible);

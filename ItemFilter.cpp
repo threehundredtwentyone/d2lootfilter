@@ -11,6 +11,7 @@
 #include <queue>
 #include <fstream>
 #include <charconv>
+#include <optional>
 
 // D2Win also draws non-item tooltips here. The candidate can be a small
 // integer (0x0D in the 1.13c block tooltip) or an unrelated address.
@@ -117,8 +118,28 @@ struct CharacterState {
 	std::string name;
 	LabelMode mode = LabelMode::Off;
 	std::string profile = "default";
+	std::optional<int32_t> filterLevel;
+	std::optional<int32_t> pingLevel;
 };
 static CharacterState selection;
+
+// Compare only the identity of the local player. The free hook invalidates
+// it even if the next game reuses the same address for the same character.
+static const Unit* announcedPlayer = nullptr;
+
+static void AnnounceLabelMode() {
+	const auto* text = labelMode == LabelMode::Filtered ? L"Gefiltert" :
+		labelMode == LabelMode::All ? L"Alle" : L"Aus";
+	INFO_LOG(std::format(L"Anzeigestufe: {}", text));
+}
+
+static std::optional<int32_t> ParseLevel(std::string_view text) {
+	int32_t level = 0;
+	const auto end = text.data() + text.size();
+	const auto parsed = std::from_chars(text.data(), end, level);
+	if (parsed.ec != std::errc{} || parsed.ptr != end || level < 0) return std::nullopt;
+	return level;
+}
 
 // Keep the old shared file untouched. Escape nonstandard name bytes so even
 // modded character names cannot introduce path separators or drive letters.
@@ -136,21 +157,39 @@ static void ReadCharacterState(std::string_view name) {
 	selection = { std::string(name) };
 	if (name.empty()) return;
 	std::ifstream file(CharacterStateFile().c_str(), std::ios::binary);
-	char data[80]{};
+	char data[256]{};
 	file.read(data, sizeof(data));
 	if (!file.eof() || file.bad()) return;
-	std::string_view value(data, static_cast<size_t>(file.gcount()));
-	if (value.ends_with('\n')) value.remove_suffix(1);
-	if (value.ends_with('\r')) value.remove_suffix(1);
-	// Older files contain just the mode, without a profile line.
-	const auto split = value.find('\n');
-	auto mode = value.substr(0, split);
-	if (mode.ends_with('\r')) mode.remove_suffix(1);
-	if (mode == "filtered") selection.mode = LabelMode::Filtered;
-	else if (mode == "all") selection.mode = LabelMode::All;
-	else if (mode != "off") return;
-	if (split != value.npos && Configuration::ValidProfile(value.substr(split + 1)))
-		selection.profile = value.substr(split + 1);
+	std::string_view remaining(data, static_cast<size_t>(file.gcount()));
+	auto readLine = [&]() {
+		auto line = remaining.substr(0, remaining.find('\n'));
+		remaining.remove_prefix(line.size());
+		if (!remaining.empty()) remaining.remove_prefix(1);
+		if (line.ends_with('\r')) line.remove_suffix(1);
+		return line;
+	};
+	auto readMode = [](std::string_view mode) {
+		if (mode == "filtered") selection.mode = LabelMode::Filtered;
+		else if (mode == "all") selection.mode = LabelMode::All;
+	};
+	// Legacy files contain a bare mode and optionally a profile on line two.
+	if (remaining.find('=') == remaining.npos) {
+		readMode(readLine());
+		const auto profile = readLine();
+		if (Configuration::ValidProfile(profile)) selection.profile = profile;
+		return;
+	}
+	while (!remaining.empty()) {
+		const auto line = readLine();
+		const auto split = line.find('=');
+		if (split == line.npos) continue;
+		const auto key = line.substr(0, split);
+		const auto value = line.substr(split + 1);
+		if (key == "DisplayMode") readMode(value);
+		else if (key == "Profile" && Configuration::ValidProfile(value)) selection.profile = value;
+		else if (key == "FilterLevel") selection.filterLevel = ParseLevel(value);
+		else if (key == "PingLevel") selection.pingLevel = ParseLevel(value);
+	}
 }
 
 static bool SaveCharacterState() {
@@ -161,10 +200,16 @@ static bool SaveCharacterState() {
 	wchar_t temp[MAX_PATH];
 	if (!GetTempFileNameW(L".", L"d2l", 0, temp)) return false;
 	std::ofstream file(temp, std::ios::binary);
-	file << (mode == LabelMode::Filtered ? "filtered" : mode == LabelMode::All ? "all" : "off");
-	file << '\n' << selection.profile;
+	file << "DisplayMode=" << (mode == LabelMode::Filtered ? "filtered" : mode == LabelMode::All ? "all" : "off")
+		<< "\nProfile=" << selection.profile
+		<< "\nFilterLevel=" << ItemFilter::FilterLevel()
+		<< "\nPingLevel=" << ItemFilter::PingLevel() << '\n';
 	file.close();
-	if (file && MoveFileExW(temp, CharacterStateFile().c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
+	if (file && MoveFileExW(temp, CharacterStateFile().c_str(), MOVEFILE_REPLACE_EXISTING)) {
+		selection.filterLevel = ItemFilter::FilterLevel();
+		selection.pingLevel = ItemFilter::PingLevel();
+		return true;
+	}
 	DeleteFileW(temp);
 	return false;
 }
@@ -461,6 +506,7 @@ void ItemFilter::SyncCharacter() {
 	const std::string_view current = length && length < 16 ? std::string_view(name, length) : std::string_view{};
 	if (selection.name == current) return;
 
+	announcedPlayer = nullptr;
 	ReadCharacterState(current);
 	pendingLabelKey = 0;
 	heldRevealKey = 0;
@@ -475,6 +521,9 @@ void ItemFilter::SyncCharacter() {
 
 bool ItemFilter::LoadSettings(std::string_view profile) {
 	if (!m_Config.LoadSettings(profile)) return false;
+	// Apply per-character overrides before evaluating audio and live drops.
+	if (selection.filterLevel) FilterLevel() = *selection.filterLevel;
+	if (selection.pingLevel) PingLevel() = *selection.pingLevel;
 	muteHiddenDrops = !m_Config.PlayHiddenDrops();
 	if (!m_Config.m_Settings.altToggle || !D2CLIENT_ShowItems) {
 		pendingLabelKey = 0;
@@ -544,10 +593,18 @@ void __stdcall ItemFilter::DrawGameUI() {
 		pendingLabelKey = 0;
 		heldRevealKey = 0;
 		escapeHeld = false;
+		if (!PanelOpen() && !D2CLIENT_LabelKeys.Blocked()) announcedPlayer = nullptr;
 	} else {
 		SyncCharacter();
 		if (!m_Config.attempted) ReloadFilter();
 		if (labelMode != LabelMode::Off) SyncGroundLabels();
+		if (D2CLIENT_ShowItems && IsLoaded() && !selection.name.empty()) {
+			const auto* player = D2CLIENT_GetPlayerUnit();
+			if (player && player != announcedPlayer) {
+				announcedPlayer = player;
+				AnnounceLabelMode();
+			}
+		}
 	}
 	PollStackRules();
 	D2CLIENT_DrawGameUI();
@@ -767,6 +824,7 @@ BOOL __fastcall ItemFilter::UNITDRAW_DrawUnit(Unit* pUnit, uint32_t dwColorTint,
 }
 
 void __stdcall ItemFilter::UNITS_FreeUnit(Unit* pUnit) {
+	if (pUnit == announcedPlayer) announcedPlayer = nullptr;
 	if (HasActions(pUnit)) {
 		trackedItems.erase(pUnit);
 		ITEM_ACTIONS.erase(pUnit->dwUnitId);
@@ -980,17 +1038,30 @@ BOOL __stdcall ItemFilter::CallCommand(char* sCmd) {
 	}
 	const bool ping = command == CMD_PINGLEVEL || command == CMD_PINGLEVEL2;
 	if (ping || command == CMD_FILTERLEVEL || command == CMD_FILTERLEVEL2) {
-		int level = 0;
-		const auto parsed = std::from_chars(argument.data(), argument.data() + argument.size(), level);
-		if (parsed.ec != std::errc{} || parsed.ptr != argument.data() + argument.size() || level < 0) {
+		const auto level = ParseLevel(argument);
+		if (!level) {
 			ERROR_LOG(std::wstring(L"Expected a non-negative integer level."));
+			return FALSE;
+		}
+		const bool personal = D2CLIENT_LabelKeys.character || D2CLIENT_ShowItems;
+		if (IsTxtDataLoaded()) SyncCharacter();
+		if (personal && (!IsTxtDataLoaded() || selection.name.empty() || !IsLoaded())) {
+			ERROR_LOG(L"Cannot set levels without an active character and filter.");
 			return FALSE;
 		}
 		auto& current = ping ? PingLevel() : FilterLevel();
 		const int previous = current;
-		current = level;
-		if (!m_Config.SaveSettings()) current = previous;
-		else if (ping) muteHiddenDrops = !m_Config.PlayHiddenDrops();
+		current = *level;
+		const bool saved = personal ? SaveCharacterState() : m_Config.SaveSettings();
+		if (!saved) {
+			current = previous;
+			if (personal) {
+				ERROR_LOG(L"Cannot save character levels. Previous levels kept.");
+			}
+			return FALSE;
+		}
+		if (ping) muteHiddenDrops = !m_Config.PlayHiddenDrops();
+		if (current != previous) RefreshLiveItems();
 		return FALSE;
 	}
 
@@ -1169,6 +1240,7 @@ LRESULT ItemFilter::WndProc(HWND hWnd, int msg, WPARAM wParam, LPARAM lParam) {
 			SetDisplay(mode, heldRevealKey);
 			if (changed) {
 				selection.mode = mode;
+				AnnounceLabelMode();
 				if (!SaveCharacterState()) {
 					ERROR_LOG(L"Cannot save character display mode. Selection applies to this session only.");
 				}

@@ -24,9 +24,20 @@ Die gewählte Taste kurz drücken und wieder loslassen. Beide Tasten schalten di
 
 Danach beginnt der Durchlauf von vorn. Wenn du beide Felder leerst, ist der Umschalter unbelegt. Wenn du Ende als Umschalter verwendest, entfällt das temporäre Einblenden über dieselbe Taste. Die Umschaltung ändert weder Chat- noch Soundregeln. AltGr und Tastenkombinationen schalten nicht weiter.
 
-**Gespeicherte Anzeige pro Charakter** — Beim ersten Start mit einem Charakter ist die Daueranzeige aus. Der Filter merkt sich die zuletzt gewählte Stufe „Aus“, „Gefiltert“ oder „Alle“ für diesen Charakternamen über Spielwechsel und Neustarts hinweg. Ein Wechsel des Filterprofils, Alt-Tab und das kurzzeitige Einblenden mit Ende ändern die Auswahl nicht.
+**Anzeige im Spiel** — Beim Betreten eines Spiels und nach jedem Umschalten meldet der Filter die aktuelle Anzeigestufe „Aus“, „Gefiltert“ oder „Alle“. Beim ersten Start mit einem neuen Charakter ist die Daueranzeige aus. Ein Profilwechsel, Alt-Tab und das kurzzeitige Einblenden mit Ende ändern die Stufe nicht. `AltToggle=0` setzt die gespeicherte Stufe nur aus.
 
-Beim Umschalten der Anzeige oder nach erfolgreicher Profilwahl speichert der Filter beide Einstellungen neben `d2lootfilter.ini` in einer Datei pro Charakter, etwa `d2lootfilter-Alex.state`. Aus älteren Dateien übernimmt er die Anzeigestufe und verwendet zunächst das Standardprofil. Gleichnamige Charaktere im selben Einstellungsordner teilen sich die Datei. Die bisherige gemeinsame Datei `d2lootfilter.state` bleibt erhalten und wird ignoriert. Fehlt die persönliche Datei oder ist ihr Inhalt ungültig, beginnt die Anzeige bei „Aus“. Bei einem Schreibfehler bleibt die neue Stufe im laufenden Spiel aktiv und die vorherige Datei erhalten. `AltToggle=0` setzt die gespeicherte Stufe nur aus.
+**Eine Datei pro Charakter** — Anzeigestufe, Profil, Filterlevel und Pinglevel stehen zusammen neben `d2lootfilter.ini`, zum Beispiel in `d2lootfilter-Alex.state`.
+
+```ini
+DisplayMode=filtered
+Profile=farming
+FilterLevel=3
+PingLevel=0
+```
+
+Der Filter liest ältere Charakterdateien weiter. Fehlende Level übernimmt er aus der INI. Beim nächsten Umschalten, bei erfolgreicher Profilwahl oder beim Setzen eines Levels schreibt er alle vier Werte in die persönliche Datei. Gleichnamige Charaktere im selben Einstellungsordner teilen sich die Datei. Die frühere gemeinsame `d2lootfilter.state` bleibt unberührt. Wer eine ältere Test-DLL erneut verwenden möchte, sollte die persönlichen Dateien vor dem Update sichern, da ältere DLLs das neue Format nicht kennen.
+
+**Spieltest für Level und Meldungen** — Mit Charakter A `/fl 3` und `/pl 0` setzen, mit B `/fl 1` und `/pl 4`. Nach dem Neustart bei beiden die Level in der Lademeldung prüfen. Mit demselben Charakter noch ein Spiel starten. Die Anzeigestufe soll einmal beim Spielbeitritt und nach jedem Wechsel erscheinen. Ein `/reload` oder ein Händlerbesuch soll keine zusätzliche Meldung zur Anzeigestufe auslösen.
 
 **Spieltest für Escape** — In der freien Spielwelt ohne offene Seitenfenster einmal Escape drücken. Das Spielmenü soll sich sofort öffnen. Die Bodenanzeige pausiert. Das Menü einmal mit Escape, beim nächsten Versuch per Maus schließen. Die gewählte Stufe soll jeweils zurückkehren. Dies in „Aus“, „Gefiltert“ und „Alle“ testen. Bei geöffnetem Inventar schließt Escape zuerst das Inventar.
 
@@ -44,7 +55,12 @@ Beim Umschalten der Anzeige oder nach erfolgreicher Profilwahl speichert der Fil
 
 ### Profile und Neuladen
 
-Auf dem unterstützten 1.13c-Client merkt sich der Filter die letzte erfolgreiche Profilwahl je Charaktername, auch mit `AltToggle=0`. Die Profildateien bleiben gemeinsam nutzbar. Änderungen an einer Profildatei gelten für alle Charaktere, die sie verwenden. `FilterLevel` und `PingLevel` bleiben gemeinsame Einstellungen.
+Auf dem unterstützten 1.13c-Client merkt sich der Filter die letzte erfolgreiche Profilwahl je Charaktername, auch mit `AltToggle=0`. Die Profildateien bleiben gemeinsam nutzbar. Änderungen an einer Profildatei gelten für alle Charaktere, die sie verwenden. Die INI liefert die Standardwerte für `FilterLevel` und `PingLevel`. Persönliche Werte haben Vorrang.
+
+- **/fl 3** oder **/filterlevel 3** setzt das Filterlevel auf 3.
+- **/pl 0** oder **/pinglevel 0** setzt das Pinglevel auf 0.
+
+Beide Level erlauben ganze Zahlen ab 0. Die bestehenden Bodenfunde werden sofort neu bewertet. Bei einem Schreibfehler bleibt das bisherige Level aktiv.
 
 - **/profile farming** lädt `profiles/farming.filter`. Das Beispiel ergänzt das Itemlevel bei seltenen und einzigartigen Gegenständen. Anschließend wendet es über `Include "../item.filter"` die gewohnten Regeln an. Spätere Namensersetzungen können den Zusatz überschreiben.
 - **/profile** meldet das aktuelle Profil. **/profile default** kehrt zur Basisdatei zurück und speichert diese Wahl für den aktuellen Charakter. Profilnamen dürfen aus 1 bis 64 Buchstaben von A bis Z, Ziffern, Unterstrichen oder Bindestrichen bestehen.

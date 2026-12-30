@@ -345,12 +345,24 @@ preserve the current world target so you can still see names on chests,
 doors and exits. A hovered loot label takes priority. Verify both item
 pickup and object interaction in game.
 
-On supported 1.13c clients, the display mode and the last successfully chosen
-profile persist across games and restarts in a file per character name, e.g.
-`d2lootfilter-Alex.state`. Older files containing only the display mode start
-with the default profile and keep that mode. The shared `d2lootfilter.state`
-is ignored and left intact. A failed save keeps the current selection in
-memory and the previous file intact.
+On supported 1.13c clients, one file per character name stores the display
+mode, profile, filter level and ping level. For example, `d2lootfilter-Alex.state`
+sits beside `d2lootfilter.ini` and contains the following settings.
+
+```ini
+DisplayMode=filtered
+Profile=farming
+FilterLevel=3
+PingLevel=0
+```
+
+Older character files retain their mode and profile. Missing levels use the
+INI defaults. The next mode, profile or level change saves all four values.
+The old shared `d2lootfilter.state` file is ignored. Back up character files
+before upgrading if you plan to switch back to an older DLL.
+
+The game reports the display mode once on entry and after each toggle.
+The German messages use Aus (off), Gefiltert (filtered) and Alle (all).
 
 Escape suspends labels so the game can close a panel or open the game menu
 on the first press. The selected mode resumes after the menu closes. Focus
@@ -370,7 +382,9 @@ if your base file has a different name. Profile names allow 1–64 ASCII letters
 digits, underscores or hyphens. Use `/profile` to check the active profile.
 `/profile default` restores the file specified by `Path` and remembers that
 choice for this character. Profile selection works even with `AltToggle=0`.
-Profile files, FilterLevel and PingLevel remain shared.
+Profile files remain shared. Changing a level re-evaluates existing drops
+without repeating alerts. If a level cannot be saved, the previous value
+remains active.
 
 If a saved profile is missing or invalid on startup or character switch,
 the filter tries the base file without overwriting the saved profile name.
@@ -404,8 +418,8 @@ On the first successful load the plugin creates `d2lootfilter.ini` if needed. Ed
 | Path | Path to your filter file. Default: `./item.filter` |
 | AltToggle | Set to `1` (default) for the three Show Items modes on supported 1.13c clients or `0` for native controls. |
 | RevealKey | Decimal Windows virtual-key code. Defaults to `35` (End). Use `0` to disable. |
-| FilterLevel | Value for rules using `"Filter Level"`. Defaults to `6`. |
-| PingLevel | Used to dynamically change how strict drop notification are while playing. Default: `6` |
+| FilterLevel | Default for `"Filter Level"` until the character has a saved value. Defaults to `6`. |
+| PingLevel | Default for `"Ping Level"` until the character has a saved value. Defaults to `6`. |
 
 
 #### Hidden drop sounds
@@ -434,8 +448,8 @@ The filter has a few in-game commands for changing settings.
 | `/stackcheck` | Reports inventory updates and ground key, scroll or potion visibility. See [Live inventory filters](#live-inventory-filters). |
 | `/debug` | Toggles debugging. |
 | `/test <number>` | Tests a specific rule (by line number) against your currently hovered mouse item. |
-| `/filterlevel <number>` | Change the filter level. |
-| `/pinglevel <number>` | Change the ping/notification level. |
+| `/filterlevel <number>` or `/fl <number>` | Set the filter level for this character. |
+| `/pinglevel <number>` or `/pl <number>` | Set the notification level for this character. |
 
 ### Credits
 
