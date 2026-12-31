@@ -1,5 +1,4 @@
 #include "Condition.h"
-#include "Configuration.h"
 #include "Utils.h"
 #include "Globals.h"
 #include <algorithm>
@@ -73,102 +72,6 @@ void RunewordCondition::Initialize(uint32_t nLineNumber, const utility::string_u
 	m_Expression = Parser::Parse(m_Value.c_str(), &m_Left);
 	m_Expression->SetVariables(nLineNumber, variables);
 };
-
-// Compile the requested names into copies owned by the candidate filter.
-// No pointers into the game's tables survive a reload or a game change.
-void RunewordBaseCondition::Initialize(uint32_t, const utility::string_umap<std::wstring, int32_t>&) {
-	const auto* table = D2COMMON_GetRunewordTable ? D2COMMON_GetRunewordTable() : nullptr;
-	const auto* items = D2COMMON_ItemDataTbl;
-	const auto* types = D2COMMON_gpDataTables ? *D2COMMON_gpDataTables : nullptr;
-	if (!table || !table->rows || table->count <= 0 || table->count > 65536 ||
-		!items || !items->pItemsTxt || !types || !types->pItemTypesTxt ||
-		!D2COMMON_ITEMS_CheckItemTypeId || !D2LANG_GetStringFromTblIndex)
-		throw std::invalid_argument("Runeword tables unavailable (requires 1.13c)");
-
-	auto readTypes = [&](const auto& source, std::vector<ItemType>& dest) {
-		for (const auto type : source) {
-			if (type == ItemType::NONE_1) break;
-			if (static_cast<int>(type) >= types->nItemTypesTxtRecordCount)
-				throw std::invalid_argument("Invalid runeword item type");
-			dest.push_back(type);
-		}
-	};
-
-	// A named priority list can end with Any. Include each recipe only once.
-	std::vector<bool> included(table->count);
-	std::wstring_view list = trim(m_Value);
-	if (list.starts_with(L"=")) list = trim(list.substr(list.starts_with(L"==") ? 2 : 1));
-	for (;;) {
-		const auto comma = list.find(L',');
-		auto token = trim(list.substr(0, comma));
-		if (token.size() >= 2 && token.front() == '"' && token.back() == '"')
-			token = trim(token.substr(1, token.size() - 2));
-		if (token.empty() || token.find(L'"') != token.npos)
-			throw std::invalid_argument("Expected a runeword name or a comma-separated list");
-		const std::wstring requested(token);
-		const bool any = !_wcsicmp(requested.c_str(), L"Any");
-		bool known = false;
-		for (int index = 0; index < table->count; ++index) {
-			const auto& row = table->rows[index];
-			if (!row.complete) continue;
-			const auto len = strnlen(row.name, sizeof(row.name));
-			std::wstring name(row.name, row.name + len);
-			const auto* localized = row.stringId && row.stringId != 0xFFFF ?
-				D2LANG_GetStringFromTblIndex(row.stringId) : nullptr;
-			if (!any && _wcsicmp(name.c_str(), requested.c_str()) &&
-				(!localized || _wcsicmp(localized, requested.c_str()))) continue;
-			known = true;
-			// A server-only recipe can be named in a portable profile, but
-			// it cannot match until the game has enabled it locally.
-			if (row.serverOnly || included[index]) continue;
-			included[index] = true;
-			Recipe recipe;
-			recipe.hint.name = localized && *localized ? localized : name;
-			readTypes(row.allowed, recipe.allowed);
-			readTypes(row.excluded, recipe.excluded);
-			for (int id : row.runes) {
-				if (id <= 0) break;
-				if (id >= items->nItemsTxtRecordCount) throw std::invalid_argument("Invalid runeword ingredient");
-				const auto* text = D2LANG_GetStringFromTblIndex(items->pItemsTxt[id].wNameStr);
-				if (!text || !*text) throw std::invalid_argument("Missing rune name");
-				std::wstring_view rune(text);
-				if (rune.ends_with(L" Rune")) rune.remove_suffix(5);
-				if (recipe.sockets) recipe.hint.runes += L" + ";
-				recipe.hint.runes += rune;
-				if (rune.ends_with(L"-Rune")) rune.remove_suffix(5);
-				if (rune.starts_with(L"Rune ")) rune.remove_prefix(5);
-				recipe.hint.compact += rune;
-				++recipe.sockets;
-			}
-			if (!recipe.allowed.empty() && recipe.sockets && !recipe.hint.name.empty())
-				recipes.push_back(std::move(recipe));
-		}
-		if (!known) throw FilterError{ L"Unknown or incomplete runeword: " + requested };
-		if (comma == list.npos) break;
-		list.remove_prefix(comma + 1);
-	}
-}
-
-bool RunewordBaseCondition::Evaluate(Unit* item) {
-	matches.clear();
-	if (!item || recipes.empty()) return false;
-	int sockets = ReadBaseSockets(item);
-	if (auto it = ITEM_ACTIONS.find(item->dwUnitId); it != ITEM_ACTIONS.end())
-		it->second.baseSockets = sockets;
-	if (m_Type == ConditionType::RUNEWORD_POTENTIAL) {
-		if (sockets != 0) return false;
-		sockets = GetLarzukSockets(item);
-	}
-	if (sockets <= 0) return false;
-	const auto applies = [item](ItemType type) { return D2COMMON_ITEMS_CheckItemTypeId(item, type) != FALSE; };
-	for (const auto& recipe : recipes) {
-		if (recipe.sockets != sockets ||
-			std::any_of(recipe.excluded.begin(), recipe.excluded.end(), applies) ||
-			!std::any_of(recipe.allowed.begin(), recipe.allowed.end(), applies)) continue;
-		matches.push_back(&recipe.hint);
-	}
-	return !matches.empty();
-}
 
 bool PrefixCondition::Evaluate(Unit* pItem) {
 	uint8_t isIdentified = (pItem->pItemData->dwItemFlags & ItemFlags::IDENTIFIED) == ItemFlags::IDENTIFIED;

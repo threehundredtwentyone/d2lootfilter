@@ -14,14 +14,13 @@ enum class ConditionType : uint8_t {
 	RUNE, ID, GOLD, STATS, DEFENSE, ARMOR, WEAPON, PRICE, QUANTITY, MODE,
 	IDENTIFIED, SOCKETS, WIDTH, HEIGHT, RANDOM, OWNED,
 	HASWEIGHT, MAXQUANTITY, INVENTORYQUANTITY, INVENTORYMAXQUANTITY,
-	LOCATION, LARZUKSOCKETS, CRAFTLEVEL, BUYPRICE, AFFORDABLE, VENDORNAME,
-	RUNEWORD_BASE, RUNEWORD_POTENTIAL
+	LOCATION, LARZUKSOCKETS, CRAFTLEVEL, BUYPRICE, AFFORDABLE, VENDORNAME
 };
 
 static const wchar_t* CONDITIONS[] = { L"", L"Code", L"Type", L"PlayerClass", L"Class", L"Rarity", L"Ethereal", L"Runeword", L"Prefix", L"Suffix", L"ItemLevel", L"Quality", L"AreaLevel", L"CharacterLevel",
 	L"Difficulty", L"Rune", L"Id", L"Gold", L"Stats", L"Defense", L"Armor", L"Weapon", L"Price", L"Quantity",L"Mode", L"Identified", L"Sockets", L"Width", L"Height", L"Random", L"Owned", L"HasWeight",
 	L"MaxQuantity", L"InventoryQuantity", L"InventoryMaxQuantity", L"Location", L"LarzukSockets", L"CraftLevel",
-	L"BuyPrice", L"Affordable", L"VendorName", L"RunewordBase", L"RunewordPotential" };
+	L"BuyPrice", L"Affordable", L"VendorName" };
 
 class Condition {
 protected:
@@ -125,28 +124,6 @@ public:
 	std::wstring ToString(Unit* pItem) const override { return std::format(L"{} {}", CONDITIONS[static_cast<uint8_t>(m_Type)], m_Expression->ToString(pItem)); };
 	
 	static std::unique_ptr<Condition> MakeInstance(std::wstring_view value = {}) { return std::make_unique<RunewordCondition>(value); }
-};
-
-class RunewordBaseCondition : public Condition {
-	struct Recipe {
-		RunewordHint hint;
-		std::vector<ItemType> allowed, excluded;
-		int sockets = 0;
-	};
-	std::vector<Recipe> recipes;
-	RunewordMatches matches;
-public:
-	RunewordBaseCondition(std::wstring_view value, ConditionType type) : Condition(value, type) {}
-	bool Evaluate(Unit* item) override;
-	void Initialize(uint32_t line, const utility::string_umap<std::wstring, int32_t>& variables) override;
-	const RunewordMatches& Matches() const { return matches; }
-	std::wstring ToString(Unit*) const override {
-		return std::format(L"{} {}", CONDITIONS[static_cast<uint8_t>(m_Type)], m_Value);
-	}
-	template<ConditionType type>
-	static std::unique_ptr<Condition> MakeInstance(std::wstring_view value) {
-		return std::make_unique<RunewordBaseCondition>(value, type);
-	}
 };
 
 class PrefixCondition : public Condition {
@@ -513,8 +490,6 @@ public:
 			{ L"Class",				ClassCondition::MakeInstance },
 			{ L"Rarity",			RarityCondition::MakeInstance },
 			{ L"Ethereal",			EtherealCondition::MakeInstance },
-			{ L"RunewordBase", RunewordBaseCondition::MakeInstance<ConditionType::RUNEWORD_BASE> },
-			{ L"RunewordPotential", RunewordBaseCondition::MakeInstance<ConditionType::RUNEWORD_POTENTIAL> },
 			{ L"Runeword",			RunewordCondition::MakeInstance },
 			{ L"Prefix",			PrefixCondition::MakeInstance },
 			{ L"Suffix",			SuffixCondition::MakeInstance },

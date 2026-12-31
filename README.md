@@ -126,8 +126,6 @@ The operators are as followed. If no operator is specified `=` is implied.
 | Ethereal `<Boolean>` | Boolean True or False |
 | Rarity `<Rarity>` | Inferior, Normal, Superior, Magic, Set, Rare, Unique, Crafted |
 | Runeword `<Boolean>` | Whether the item already has a completed runeword. |
-| RunewordBase `<Name>` | Ready base with the exact number of empty sockets. See [Runeword bases](#runeword-bases). |
-| RunewordPotential `<Name>` | Unsocketed base that would receive the required socket count from Larzuk. |
 | Prefix `<Operator> <Value>` | Prefix ID from `magicprefix.txt` (todo... human readable name) |
 | Suffix `<Operator> <Value>` | Suffix ID from `magicsuffix.txt` (todo... human readable name) |
 | ItemLevel `<Operator> <Value>` | Number |
@@ -229,69 +227,6 @@ Show
     Rarity Magic
     CraftLevel >= 90
     SetDescription {Description}{Newline}Craft level: {CraftLevel}
-```
-
-### Runeword bases
-
-On 1.13c, copy [runewords.filter](doc/ENG/profiles/runewords.filter) into
-`profiles` next to `item.filter` and enter `/profile runewords`. Adjust the
-final Include if your base filter has a different filename. The sample
-prioritizes Spirit, Insight, Enigma and Stealth in item names and lists all
-matching recipes in the tooltip. Other items follow the included rules.
-
-```text
-Show
-    Location Ground
-    Difficulty >= Nightmare
-    RunewordBase "Spirit", "Insight"
-    SetName {Name} {Green}[{Runeword}]
-    SetDescription {Description}{Newline}{RunewordInfo}
-
-Show
-    RunewordPotential "Spirit"
-    SetName {Name} [Larzuk {LarzukSockets}: {Runeword}]
-    SetDescription {Description}{Newline}{RunewordRunes}
-```
-
-- `RunewordBase` requires the exact socket count and all sockets empty.
-  Even one inserted rune, gem or jewel disqualifies the item.
-- `RunewordPotential` requires an unsocketed item and an exact match for
-  Larzuk's predicted socket count. It ignores random cube outcomes and
-  does not check whether the quest is still available.
-- Both conditions accept inferior, normal and superior bases, including
-  ethereal items. Quest items, magical or higher rarities and completed
-  runewords are excluded. Add `Rarity Normal, Superior` or `Ethereal False`
-  to narrow the results.
-- The filter reads the loaded recipe table, checks included and excluded
-  item types, and skips recipes still marked server-only. It accepts the
-  recipe's table name or its in-game name, ignoring case. Use a comma list
-  in priority order, or `Any` for table order. Append `Any` after named
-  priorities to include the remaining recipes. Repeated references to the
-  same recipe appear only once. An unknown name rejects the reload.
-- For the first match, `{Runeword}` prints the name, `{RunewordRunes}`
-  prints the ingredients in order, and `{RunewordInfo}` combines both.
-  These tokens work in names and descriptions and expand to empty text
-  outside that rule. They describe the recipe regardless of rune ownership.
-
-#### Compact runeword tooltips
-
-Use `{RunewordList}` in `SetDescription` to print every match for the current
-`RunewordBase` or `RunewordPotential` condition. Recipe names are white,
-rune sequences are orange without spaces or plus signs, and separators
-are gray. Each line holds up to two recipes. A pair longer than 50 visible
-characters wraps between recipes. The game draws the first line at the
-bottom. Add `{Newline}` at the end to separate subsequent tooltip text.
-
-Replace handwritten recipe descriptions with this rule to avoid duplicate
-entries. The three named recipes take priority. Remove `, Any` to show only
-those three, or use `RunewordBase Any` to follow table order throughout.
-
-```text
-Show
-    Rarity Normal
-    RunewordBase "Spirit", "Passion", "Oath", Any
-    SetDescription {Description}{RunewordList}{Newline}
-    Continue
 ```
 
 ### Vendor filters

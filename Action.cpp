@@ -117,41 +117,7 @@ static std::wstring GetItemQuantity(ActionResult& action, Unit* pItem) {
 	return std::to_wstring(D2COMMON_STATLIST_GetUnitStatUnsigned(pItem, Stat::QUANTITY, 0));
 }
 
-static std::wstring FormatRunewordList(const RunewordMatches& matches) {
-	// D2 draws the first tooltip row at the bottom. Keep the highest-priority
-	// pair there and wrap before a long entry. Color codes take no visible space.
-	std::wstring result;
-	size_t width = 0;
-	unsigned entries = 0;
-	for (const auto* hint : matches) {
-		const auto length = hint->name.size() + 2 + hint->compact.size();
-		if (entries && (entries == 2 || width + 3 + length > 50)) {
-			result += L'\n';
-			width = entries = 0;
-		}
-		if (entries) {
-			result += L" " TEXT_GRAY L"| ";
-			width += 3;
-		}
-		result += TEXT_WHITE;
-		result += hint->name;
-		result += L": " TEXT_ORANGE;
-		result += hint->compact;
-		width += length;
-		++entries;
-	}
-	return result;
-}
-
-static void ReplaceItemTokens(std::wstring& result, Unit* item, const RunewordMatches* matches) {
-	if (result.find(L"{Runeword") != result.npos) {
-		const auto* hint = matches && !matches->empty() ? matches->front() : nullptr;
-		if (result.find(L"{RunewordList}") != result.npos)
-			replace(result, L"{RunewordList}", hint ? FormatRunewordList(*matches) : L"");
-		replace(result, L"{Runeword}", hint ? hint->name : L"");
-		replace(result, L"{RunewordRunes}", hint ? hint->runes : L"");
-		replace(result, L"{RunewordInfo}", hint ? hint->name + L": " + hint->runes : L"");
-	}
+static void ReplaceItemTokens(std::wstring& result, Unit* item) {
 	const bool price = result.find(L"{BuyPrice}") != result.npos;
 	const bool affordable = result.find(L"{Affordable}") != result.npos;
 	const bool vendor = result.find(L"{VendorName}") != result.npos;
@@ -237,7 +203,7 @@ void SetNameAction::SetResult(ActionResult& action, Unit* pItem) const {
 	for (const auto& token : TOKEN_REPLACEMENT_FUNCTIONS) {
 		if (result.find(token.first) != std::wstring::npos) replace(result, token.first, token.second(action, pItem));
 	}
-	ReplaceItemTokens(result, pItem, action.runewords);
+	ReplaceItemTokens(result, pItem);
 	action.wsItemName = result;
 	action.bItemNameSet = true;
 }
@@ -257,7 +223,7 @@ void SetDescriptionAction::SetResult(ActionResult& action, Unit* pItem) const {
 	for (const auto& token : TOKEN_REPLACEMENT_FUNCTIONS) {
 		if (result.find(token.first) != std::wstring::npos) replace(result, token.first, token.second(action, pItem));
 	}
-	ReplaceItemTokens(result, pItem, action.runewords);
+	ReplaceItemTokens(result, pItem);
 	action.wsItemDesc = result;
 	action.bItemDescSet = true;
 }

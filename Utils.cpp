@@ -241,22 +241,6 @@ VendorOffer GetVendorOffer(Unit* item, bool withPrice) {
 static_assert(sizeof(ItemTypesTxt) == 0xE4 && offsetof(ItemTypesTxt, nMaxSock1) == 0x1A);
 static_assert(offsetof(ItemsTxt, nGemSockets) == 0x138);
 
-// -1 excludes unsuitable or occupied items. Zero is reserved for potential
-// bases, so an occupied socket can never be mistaken for an unsocketed item.
-int ReadBaseSockets(const Unit* item) {
-    const auto* data = item ? item->pItemData : nullptr;
-    const auto* rows = D2COMMON_ItemDataTbl;
-    if (!data || data->dwRarity < ItemRarity::INFERIOR || data->dwRarity > ItemRarity::SUPERIOR ||
-        (data->dwItemFlags & ItemFlags::RUNEWORD) || !rows || !rows->pItemsTxt ||
-        rows->nItemsTxtRecordCount <= 0 || item->dwLineId >= static_cast<uint32_t>(rows->nItemsTxtRecordCount) ||
-        rows->pItemsTxt[item->dwLineId].nQuest) return -1;
-    const auto* inventory = item->pInventory;
-    if (inventory && (inventory->pFirstItem || inventory->dwItemCount)) return -1;
-    const auto count = D2COMMON_STATLIST_GetUnitStatUnsigned(item, Stat::ITEM_NUMSOCKETS, 0);
-    if (count > 6 || (!count && (data->dwItemFlags & ItemFlags::SOCKETED))) return -1;
-    return static_cast<int>(count);
-}
-
 LarzukResult ReadLarzukSockets(const Unit* item) {
     const auto* data = item ? item->pItemData : nullptr;
     const auto* rows = D2COMMON_ItemDataTbl;

@@ -11,17 +11,9 @@ bool Rule::Evaluate(Unit* pItem) {
 
 void Rule::EvaluateActionResult(ActionResult& actionResult, Unit* pItem) const {
 	actionResult.bContinue = false;
-	if (actionResult.baseSockets) {
-		for (const auto& condition : m_Conditions) {
-			if (condition->GetType() == ConditionType::RUNEWORD_BASE ||
-				condition->GetType() == ConditionType::RUNEWORD_POTENTIAL)
-				actionResult.runewords = &static_cast<const RunewordBaseCondition&>(*condition).Matches();
-		}
-	}
 	for (auto& action : m_Actions) {
 		action->SetResult(actionResult, pItem);
 	}
-	actionResult.runewords = nullptr;
 }
 
 uint32_t Rule::GetLineNumber() const {

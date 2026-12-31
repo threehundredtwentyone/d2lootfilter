@@ -1394,20 +1394,10 @@ static void testVendor() {
 
 static uint8_t testDifficulty;
 static uint8_t __stdcall currentDifficulty() { return testDifficulty; }
-static RunewordTable words{};
-static const RunewordTable* __stdcall getWords() { return &words; }
-static BOOL __stdcall hasType(Unit* unit, ItemType type) {
-    return GetItemsTxt(unit)->wType[0] == type || type == ItemType::WEAPON;
-}
 
-static void testRunewords() {
+static void testDifficultyNames() {
     D2CLIENT_LabelKeys = {};
     D2CLIENT_GetDifficulty = currentDifficulty;
-    D2COMMON_ITEMS_CheckItemTypeId = hasType;
-    D2LANG_GetStringFromTblIndex = englishName;
-    auto& data = *item.pItemData;
-    data.dwRarity = ItemRarity::NORMAL;
-    data.dwItemLevel = 40;
     auto load = [](const char* text) {
         std::ofstream("item.filter") << text;
         assert(ItemFilter::ReloadFilter());
@@ -1416,13 +1406,6 @@ static void testRunewords() {
         wchar_t name[125] = L"Base";
         ItemFilter::HandleItemName(&item, name, 125);
         return std::wstring(name);
-    };
-    Unit* hover = &item;
-    D2CLIENT_GetHoverItem = &hover;
-    auto tooltip = [] {
-        wchar_t text[2048] = L"Info";
-        ItemFilter::GetItemDesc(text);
-        return std::wstring(text);
     };
     load("Show\n Difficulty normal\n SetName Normal\n"
          "Show\n Difficulty = NiGhTmArE\n SetName Nightmare\n"
@@ -1436,150 +1419,14 @@ static void testRunewords() {
     assert(label() == L"OK");
     std::ofstream("item.filter") << "Show\n Difficulty Nightmaree\n";
     assert(!ItemFilter::ReloadFilter() && label() == L"OK");
-    std::ofstream("item.filter") << "Show\n RunewordBase Spirit\n";
-    assert(!ItemFilter::ReloadFilter() && label() == L"OK");
     std::wcout << L"Difficulty names, operators, numbers and rollback passed" << std::endl;
 
-    static ItemTypesTxt types[128]{};
-    auto* tables = *D2COMMON_gpDataTables;
-    tables->pItemTypesTxt = types;
-    tables->nItemTypesTxtRecordCount = 128;
-    auto& sword = types[static_cast<int>(ItemType::SWORD)];
-    sword.nMaxSock1 = 3; sword.nMaxSock25 = 4; sword.nMaxSock40 = 6;
-    static ItemsTxt rows[12]{};
-    D2COMMON_ItemDataTbl->nItemsTxtRecordCount = 12;
-    D2COMMON_ItemDataTbl->pItemsTxt = rows;
-    auto& base = rows[0];
-    base.nHasInv = 1; base.nGemSockets = 6;
-    base.nInvWidth = 2; base.nInvHeight = 3;
-    base.wType[0] = ItemType::SWORD;
-    memcpy(base.szCode, "crs ", 4);
-    englishNames = {L"Crystal Sword", L"Tal Rune", L"Thul Rune", L"Ort Rune", L"Amn Rune", L"Spirit", L"Test Word",
-        L"Dol Rune", L"Eld Rune", L"Lem Rune", L"Shael Rune", L"Pul Rune", L"Mal Rune", L"Lum Rune"};
-    for (int i = 5; i <= 11; ++i) rows[i].wNameStr = i + 2;
-    for (int i = 1; i <= 4; ++i) {
-        rows[i].wNameStr = i;
-        rows[i].wType[0] = ItemType::RUNE;
-        memcpy(rows[i].szCode, "r01 ", 4);
-        rows[i].szCode[2] += char(i - 1);
-    }
-    static RunewordRow recipes[7]{};
-    words = {5, recipes};
-    D2COMMON_GetRunewordTable = getWords;
-    const char* names[] = {"Spirit", "Insight", "Enigma", "Stealth", "Internal Name"};
-    for (int i = 0; i < 5; ++i) {
-        auto& row = recipes[i];
-        strcpy_s(row.name, names[i]);
-        row.complete = 1;
-        row.allowed[0] = ItemType::ARMOR;
-        for (int j = 0; j < 4; ++j) row.runes[j] = j + 1;
-    }
-    recipes[0].allowed[0] = ItemType::SWORD;
-    recipes[0].allowed[1] = ItemType::SHIELD;
-    recipes[0].stringId = 5;
-    recipes[1].allowed[0] = ItemType::POLEARM;
-    recipes[2].runes[3] = 0;
-    recipes[3].runes[2] = recipes[3].runes[3] = -1;
-    recipes[4].allowed[0] = ItemType::WEAPON;
-    recipes[4].excluded[0] = ItemType::SWORD;
-    recipes[4].stringId = 6;
-
-    socketCount = 4;
-    data.dwItemFlags = ItemFlags::SOCKETED;
-    load("Show\n Difficulty >= Nightmare\n RunewordBase \"Test Word\", spirit\n"
-         " SetName {Name} [{Runeword}]\n SetDescription {Description}{Newline}{RunewordInfo}\n"
-         "Show\n RunewordPotential Spirit\n SetName Larzuk {LarzukSockets} {RunewordRunes}\n"
-         "Show\n Runeword True\n SetName Finished\n");
-    assert(label() == L"Base [Spirit]" && tooltip() == L"Info\nSpirit: Tal + Thul + Ort + Amn");
-    data.dwRarity = ItemRarity::MAGIC;
-    assert(label() == L"Base");
-    data.dwRarity = ItemRarity::SUPERIOR;
-    data.dwItemFlags |= ItemFlags::ETHEREAL;
-    assert(label() == L"Base [Spirit]");
-    Inventory sockets{};
-    item.pInventory = &sockets;
-    sockets.dwItemCount = 1; assert(label() == L"Base");
-    sockets.dwItemCount = 0; sockets.pFirstItem = &item;
-    assert(label() == L"Base");
-    item.pInventory = nullptr;
-    assert(label() == L"Base [Spirit]");
-    data.dwItemFlags |= ItemFlags::RUNEWORD;
+    load("Show\n Runeword False\n SetName Plain\nShow\n Runeword True\n SetName Finished\n");
+    assert(label() == L"Plain");
+    item.pItemData->dwItemFlags |= ItemFlags::RUNEWORD;
+    ItemFilter::RunRules(&item);
     assert(label() == L"Finished");
-    data.dwItemFlags = 0;
-    socketCount = 3; assert(label() == L"Base");
-    socketCount = 0; assert(label() == L"Larzuk 4 Tal + Thul + Ort + Amn");
-    data.dwItemLevel = 41; assert(label() == L"Base");
-    data.dwItemLevel = 40;
-    base.nQuest = 1; assert(label() == L"Base");
-    base.nQuest = 0; socketCount = 4;
-    assert(label() == L"Base [Spirit]");
-    for (auto bad : {"Spiritt", "\"Spirit", "Spirit,", "Spirit, Missing"}) {
-        std::ofstream("item.filter") << "Show\n RunewordBase " << bad << "\n";
-        assert(!ItemFilter::ReloadFilter() && label() == L"Base [Spirit]");
-    }
-    recipes[0].serverOnly = 1;
-    load("Show\n RunewordBase Spirit\n SetName Match\n");
-    assert(label() == L"Base");
-    recipes[0].serverOnly = 0;
-    base.wType[0] = ItemType::SHIELD;
-    load("Show\n RunewordBase Spirit\n SetName {Runeword}\n Continue\n"
-         "Show\n SetName {Name}>{Runeword}\n");
-    assert(label() == L"Spirit>");
-    load("Show\n RunewordBase == \"Test Word\", Spirit\n SetName {Runeword}\n");
-    assert(label() == L"Test Word"); // both match, configured order wins
-    base.wType[0] = ItemType::AXE;
-    load("Show\n RunewordBase Any\n SetName {Runeword}\n");
-    assert(label() == L"Test Word");
-    base.wType[0] = ItemType::SWORD;
-
-    // Match the handwritten four-socket sword tooltip, including its line
-    // order, color resets and Continue. The table order differs on purpose.
-    data.dwRarity = ItemRarity::NORMAL;
-    words.count = 7;
-    recipes[5] = recipes[6] = recipes[0];
-    recipes[5].stringId = recipes[6].stringId = 0;
-    strcpy_s(recipes[5].name, "Oath");
-    strcpy_s(recipes[6].name, "Passion");
-    const int oath[] = {8, 9, 10, 11}, passion[] = {5, 3, 6, 7};
-    std::copy_n(oath, 4, recipes[5].runes);
-    std::copy_n(passion, 4, recipes[6].runes);
-    load("Show\n Rarity Normal\n RunewordBase Spirit, Passion, Oath, Any\n"
-         " SetDescription {Description}{RunewordList}{Newline}\n Continue\n"
-         "Show\n SetDescription {Description}End{RunewordList}\n SetName Next\n");
-    const std::wstring spirit = TEXT_WHITE L"Spirit: " TEXT_ORANGE L"TalThulOrtAmn";
-    const std::wstring passionText = TEXT_WHITE L"Passion: " TEXT_ORANGE L"DolOrtEldLem";
-    const std::wstring oathText = TEXT_WHITE L"Oath: " TEXT_ORANGE L"ShaelPulMalLum";
-    const std::wstring bar = L" " TEXT_GRAY L"| ";
-    assert(label() == L"Next" && tooltip() == L"Info" + spirit + bar + passionText + L"\n" + oathText + L"\nEnd");
-    item.pInventory = &sockets;
-    assert(tooltip() == L"InfoEnd");
-    item.pInventory = nullptr;
-    load("Show\n RunewordBase Passion, Spirit, Passion\n SetDescription {RunewordList}\n");
-    assert(tooltip() == passionText + bar + spirit);
-    load("Show\n RunewordPotential Any\n SetDescription {RunewordList}\n");
-    socketCount = 0;
-    assert(tooltip() == spirit + bar + oathText + L"\n" + passionText);
-    socketCount = 4;
-    strcpy_s(recipes[6].name, "An exceptionally long name");
-    load("Show\n RunewordBase Spirit, \"An exceptionally long name\"\n SetDescription {RunewordList}\n");
-    assert(tooltip() == spirit + L"\n" TEXT_WHITE L"An exceptionally long name: " TEXT_ORANGE L"DolOrtEldLem");
-    strcpy_s(recipes[6].name, "Passion");
-    std::filesystem::create_directories("profiles");
-    std::filesystem::copy_file("../../../doc/ENG/profiles/runewords.filter", "profiles/runewords.filter",
-        std::filesystem::copy_options::overwrite_existing);
-    std::ofstream("item.filter") << "Show\n SetName Default\n";
-    assert(ItemFilter::ReloadFilter("runewords"));
-    assert(label().ends_with(L"[Spirit]"));
-    assert(tooltip() == L"Info" + spirit + bar + oathText + L"\n" + passionText + L"\n");
-    base.wType[0] = ItemType::POLEARM; ItemFilter::RunRules(&item);
-    assert(label().ends_with(L"[Insight]"));
-    base.wType[0] = ItemType::ARMOR;
-    socketCount = 3; assert(label().ends_with(L"[Enigma]"));
-    socketCount = 2; assert(label().ends_with(L"[Stealth]"));
-    base.wType[0] = ItemType::SWORD;
-    socketCount = 0; assert(label().ends_with(L"[Larzuk 4: Spirit]"));
-    data.dwItemLevel = 41; assert(label() == L"Default");
-    std::wcout << L"Runeword eligibility, live sockets, Larzuk, priority, profile and rollback passed" << std::endl;
+    std::wcout << L"Runeword flag checks passed" << std::endl;
 }
 
 static void testProperties() {
@@ -1730,7 +1577,7 @@ static void testLabelRestart(std::string_view step) {
     server[static_cast<int>(UnitType::ITEM)].table[99] = &item;
     D2CLIENT_ServerSideUnitHashTables = server;
     D2CLIENT_ClientSideUnitHashTables = nullptr;
-    if (step == "runewords") return testRunewords();
+    if (step == "difficulty") return testDifficultyNames();
     if (step == "vendor") return testVendor();
     if (step == "properties") return testProperties();
     if (step == "cleanup") return testCleanup();
