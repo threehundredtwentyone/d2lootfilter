@@ -1,39 +1,13 @@
 name: Build Branch
 
-on:
+on: 
   workflow_dispatch:
   push:
     branches:
       - master
-      - test/filter-workflow
 
 jobs:
-  test-build:
-    if: github.repository == 'threehundredtwentyone/d2lootfilter' && github.ref == 'refs/heads/test/filter-workflow'
-    runs-on: windows-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
-      - name: Build Win32 DLL
-        run: msbuild d2lootfilter.vcxproj /t:Rebuild /p:Configuration=Release /p:Platform=Win32 /p:PostBuildEventUseInBuild=false
-      - name: Collect test files
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Path package | Out-Null
-          Copy-Item Release/d2lootfilter.dll, doc/ENG/item.filter, README.md, Testanleitung.md, LICENSE -Destination package
-          Copy-Item doc/ENG/profiles -Destination package -Recurse
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: d2lootfilter-win32-test
-          path: package/
-          if-no-files-found: error
-
   build:
-    if: github.ref == 'refs/heads/master'
     runs-on: windows-latest
     steps:
     - name: Setup MSBuild.exe

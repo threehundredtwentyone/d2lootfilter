@@ -4,10 +4,10 @@ A loot filter for **Diablo II: Lord of Destruction** 1.10f, 1.13c and 1.14d.
 Edit [item.filter](doc/ENG/item.filter) to decide what appears on the ground,
 how items look in your inventory and which drops trigger a chat notification.
 
-**Testing on 1.13c?** Get the [test build](https://github.com/threehundredtwentyone/d2lootfilter/actions/workflows/build-branch.yaml?query=branch%3Atest%2Ffilter-workflow)
-and follow the [installation steps](#installing). The test branch adds three
-loot display modes, character settings and vendor filters on supported 1.13c
-clients. Check the [German test guide](Testanleitung.md) for in-game checks.
+Get the [latest build](https://github.com/threehundredtwentyone/d2lootfilter/releases/tag/latest)
+and follow the [installation steps](#installing). On supported 1.13c clients,
+you can switch between three loot display modes, save settings per character
+and filter vendor offers. See the [German test guide](Testanleitung.md) for in-game checks.
 
 > Back up your saves and filter files before testing. An experimental build
 > can crash or hide a drop you wanted to keep.
@@ -73,14 +73,12 @@ See [live inventory filters](#live-inventory-filters) for belt and tome examples
 ### Installing
 
 1. Close the game and back up your existing DLL, filter and settings.
-2. Choose the [latest successful test branch run](https://github.com/threehundredtwentyone/d2lootfilter/actions/workflows/build-branch.yaml?query=branch%3Atest%2Ffilter-workflow)
-   and download **d2lootfilter-win32-test** under **Artifacts**. The
-   [master release](https://github.com/threehundredtwentyone/d2lootfilter/releases/tag/latest)
-   is built separately and may have different features.
+2. Download [d2lootfilter.dll](https://github.com/threehundredtwentyone/d2lootfilter/releases/download/latest/d2lootfilter.dll)
+   from this fork's [latest release](https://github.com/threehundredtwentyone/d2lootfilter/releases/tag/latest).
 3. Copy `d2lootfilter.dll` to the directory used by your loader. Keep your
    current `item.filter` and `d2lootfilter.ini`. For a new installation,
-   start with the bundled `item.filter`.
-4. To try the examples, copy the `profiles` directory next to the file
+   download the [sample item.filter](https://github.com/threehundredtwentyone/d2lootfilter/releases/download/latest/item.filter).
+4. To try the examples, copy the [profiles directory](doc/ENG/profiles) next to the file
    configured by `Path`. If that file has a different name, update the final
    `Include` in each example.
 5. Enable the DLL in your loader and start a game. Use `/profile` to check

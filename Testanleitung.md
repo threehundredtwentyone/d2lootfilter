@@ -1,6 +1,6 @@
 # D2 Lootfilter für den Test mit 1.13c und PlugY
 
-Der lokale Branch `test/filter-workflow` enthält eine Win32-Testversion. Die automatisierten Tests verwenden simulierte Spielaufrufe und englische Gegenstandsnamen. Der Test im laufenden Spiel steht noch aus.
+Die [aktuelle Win32-DLL](https://github.com/threehundredtwentyone/d2lootfilter/releases/download/latest/d2lootfilter.dll) lässt sich mit den folgenden Schritten im Spiel prüfen. Die automatisierten Tests verwenden simulierte Spielaufrufe und englische Gegenstandsnamen.
 
 ## Einrichtung in der Testkopie
 
