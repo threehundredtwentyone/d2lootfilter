@@ -14,7 +14,7 @@ struct ActionResult {
 	std::optional<ItemLocation> location;
 	std::optional<VendorOffer> offer;
 	std::optional<int> baseSockets;
-	const RunewordHint* runeword = nullptr; // scoped to this rule's actions
+	const RunewordMatches* runewords = nullptr; // scoped to this rule's actions
 	std::optional<LarzukResult> larzuk;
 	std::optional<int32_t> craftLevel;
 	bool usesQuantity = false;

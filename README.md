@@ -236,8 +236,8 @@ Show
 On 1.13c, copy [runewords.filter](doc/ENG/profiles/runewords.filter) into
 `profiles` next to `item.filter` and enter `/profile runewords`. Adjust the
 final Include if your base filter has a different filename. The sample
-highlights Spirit, Insight, Enigma and Stealth bases. Other items follow
-the included rules.
+prioritizes Spirit, Insight, Enigma and Stealth in item names and lists all
+matching recipes in the tooltip. Other items follow the included rules.
 
 ```text
 Show
@@ -265,12 +265,34 @@ Show
 - The filter reads the loaded recipe table, checks included and excluded
   item types, and skips recipes still marked server-only. It accepts the
   recipe's table name or its in-game name, ignoring case. Use a comma list
-  in priority order, or `Any` for table order. The first matching recipe
-  supplies the text. An unknown name rejects the reload.
-- In the matching rule, `{Runeword}` prints the name, `{RunewordRunes}`
+  in priority order, or `Any` for table order. Append `Any` after named
+  priorities to include the remaining recipes. Repeated references to the
+  same recipe appear only once. An unknown name rejects the reload.
+- For the first match, `{Runeword}` prints the name, `{RunewordRunes}`
   prints the ingredients in order, and `{RunewordInfo}` combines both.
   These tokens work in names and descriptions and expand to empty text
   outside that rule. They describe the recipe regardless of rune ownership.
+
+#### Compact runeword tooltips
+
+Use `{RunewordList}` in `SetDescription` to print every match for the current
+`RunewordBase` or `RunewordPotential` condition. Recipe names are white,
+rune sequences are orange without spaces or plus signs, and separators
+are gray. Each line holds up to two recipes. A pair longer than 50 visible
+characters wraps between recipes. The game draws the first line at the
+bottom. Add `{Newline}` at the end to separate subsequent tooltip text.
+
+Replace handwritten recipe descriptions with this rule to avoid duplicate
+entries. The three named recipes take priority. Remove `, Any` to show only
+those three, or use `RunewordBase Any` to follow table order throughout.
+
+```text
+Show
+    Rarity Normal
+    RunewordBase "Spirit", "Passion", "Oath", Any
+    SetDescription {Description}{RunewordList}{Newline}
+    Continue
+```
 
 ### Vendor filters
 

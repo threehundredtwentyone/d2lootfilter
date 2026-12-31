@@ -1446,22 +1446,24 @@ static void testRunewords() {
     tables->nItemTypesTxtRecordCount = 128;
     auto& sword = types[static_cast<int>(ItemType::SWORD)];
     sword.nMaxSock1 = 3; sword.nMaxSock25 = 4; sword.nMaxSock40 = 6;
-    static ItemsTxt rows[5]{};
-    D2COMMON_ItemDataTbl->nItemsTxtRecordCount = 5;
+    static ItemsTxt rows[12]{};
+    D2COMMON_ItemDataTbl->nItemsTxtRecordCount = 12;
     D2COMMON_ItemDataTbl->pItemsTxt = rows;
     auto& base = rows[0];
     base.nHasInv = 1; base.nGemSockets = 6;
     base.nInvWidth = 2; base.nInvHeight = 3;
     base.wType[0] = ItemType::SWORD;
     memcpy(base.szCode, "crs ", 4);
-    englishNames = {L"Crystal Sword", L"Tal Rune", L"Thul Rune", L"Ort Rune", L"Amn Rune", L"Spirit", L"Test Word"};
+    englishNames = {L"Crystal Sword", L"Tal Rune", L"Thul Rune", L"Ort Rune", L"Amn Rune", L"Spirit", L"Test Word",
+        L"Dol Rune", L"Eld Rune", L"Lem Rune", L"Shael Rune", L"Pul Rune", L"Mal Rune", L"Lum Rune"};
+    for (int i = 5; i <= 11; ++i) rows[i].wNameStr = i + 2;
     for (int i = 1; i <= 4; ++i) {
         rows[i].wNameStr = i;
         rows[i].wType[0] = ItemType::RUNE;
         memcpy(rows[i].szCode, "r01 ", 4);
         rows[i].szCode[2] += char(i - 1);
     }
-    static RunewordRow recipes[5]{};
+    static RunewordRow recipes[7]{};
     words = {5, recipes};
     D2COMMON_GetRunewordTable = getWords;
     const char* names[] = {"Spirit", "Insight", "Enigma", "Stealth", "Internal Name"};
@@ -1529,12 +1531,46 @@ static void testRunewords() {
     load("Show\n RunewordBase Any\n SetName {Runeword}\n");
     assert(label() == L"Test Word");
     base.wType[0] = ItemType::SWORD;
+
+    // Match the handwritten four-socket sword tooltip, including its line
+    // order, color resets and Continue. The table order differs on purpose.
+    data.dwRarity = ItemRarity::NORMAL;
+    words.count = 7;
+    recipes[5] = recipes[6] = recipes[0];
+    recipes[5].stringId = recipes[6].stringId = 0;
+    strcpy_s(recipes[5].name, "Oath");
+    strcpy_s(recipes[6].name, "Passion");
+    const int oath[] = {8, 9, 10, 11}, passion[] = {5, 3, 6, 7};
+    std::copy_n(oath, 4, recipes[5].runes);
+    std::copy_n(passion, 4, recipes[6].runes);
+    load("Show\n Rarity Normal\n RunewordBase Spirit, Passion, Oath, Any\n"
+         " SetDescription {Description}{RunewordList}{Newline}\n Continue\n"
+         "Show\n SetDescription {Description}End{RunewordList}\n SetName Next\n");
+    const std::wstring spirit = TEXT_WHITE L"Spirit: " TEXT_ORANGE L"TalThulOrtAmn";
+    const std::wstring passionText = TEXT_WHITE L"Passion: " TEXT_ORANGE L"DolOrtEldLem";
+    const std::wstring oathText = TEXT_WHITE L"Oath: " TEXT_ORANGE L"ShaelPulMalLum";
+    const std::wstring bar = L" " TEXT_GRAY L"| ";
+    assert(label() == L"Next" && tooltip() == L"Info" + spirit + bar + passionText + L"\n" + oathText + L"\nEnd");
+    item.pInventory = &sockets;
+    assert(tooltip() == L"InfoEnd");
+    item.pInventory = nullptr;
+    load("Show\n RunewordBase Passion, Spirit, Passion\n SetDescription {RunewordList}\n");
+    assert(tooltip() == passionText + bar + spirit);
+    load("Show\n RunewordPotential Any\n SetDescription {RunewordList}\n");
+    socketCount = 0;
+    assert(tooltip() == spirit + bar + oathText + L"\n" + passionText);
+    socketCount = 4;
+    strcpy_s(recipes[6].name, "An exceptionally long name");
+    load("Show\n RunewordBase Spirit, \"An exceptionally long name\"\n SetDescription {RunewordList}\n");
+    assert(tooltip() == spirit + L"\n" TEXT_WHITE L"An exceptionally long name: " TEXT_ORANGE L"DolOrtEldLem");
+    strcpy_s(recipes[6].name, "Passion");
     std::filesystem::create_directories("profiles");
     std::filesystem::copy_file("../../../doc/ENG/profiles/runewords.filter", "profiles/runewords.filter",
         std::filesystem::copy_options::overwrite_existing);
     std::ofstream("item.filter") << "Show\n SetName Default\n";
     assert(ItemFilter::ReloadFilter("runewords"));
     assert(label().ends_with(L"[Spirit]"));
+    assert(tooltip() == L"Info" + spirit + bar + oathText + L"\n" + passionText + L"\n");
     base.wType[0] = ItemType::POLEARM; ItemFilter::RunRules(&item);
     assert(label().ends_with(L"[Insight]"));
     base.wType[0] = ItemType::ARMOR;

@@ -134,12 +134,12 @@ class RunewordBaseCondition : public Condition {
 		int sockets = 0;
 	};
 	std::vector<Recipe> recipes;
-	const RunewordHint* match = nullptr;
+	RunewordMatches matches;
 public:
 	RunewordBaseCondition(std::wstring_view value, ConditionType type) : Condition(value, type) {}
 	bool Evaluate(Unit* item) override;
 	void Initialize(uint32_t line, const utility::string_umap<std::wstring, int32_t>& variables) override;
-	const RunewordHint* Match() const { return match; }
+	const RunewordMatches& Matches() const { return matches; }
 	std::wstring ToString(Unit*) const override {
 		return std::format(L"{} {}", CONDITIONS[static_cast<uint8_t>(m_Type)], m_Value);
 	}

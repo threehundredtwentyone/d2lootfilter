@@ -94,6 +94,8 @@ void RunewordBaseCondition::Initialize(uint32_t, const utility::string_umap<std:
 		}
 	};
 
+	// A named priority list can end with Any. Include each recipe only once.
+	std::vector<bool> included(table->count);
 	std::wstring_view list = trim(m_Value);
 	if (list.starts_with(L"=")) list = trim(list.substr(list.starts_with(L"==") ? 2 : 1));
 	for (;;) {
@@ -118,7 +120,8 @@ void RunewordBaseCondition::Initialize(uint32_t, const utility::string_umap<std:
 			known = true;
 			// A server-only recipe can be named in a portable profile, but
 			// it cannot match until the game has enabled it locally.
-			if (row.serverOnly) continue;
+			if (row.serverOnly || included[index]) continue;
+			included[index] = true;
 			Recipe recipe;
 			recipe.hint.name = localized && *localized ? localized : name;
 			readTypes(row.allowed, recipe.allowed);
@@ -132,6 +135,9 @@ void RunewordBaseCondition::Initialize(uint32_t, const utility::string_umap<std:
 				if (rune.ends_with(L" Rune")) rune.remove_suffix(5);
 				if (recipe.sockets) recipe.hint.runes += L" + ";
 				recipe.hint.runes += rune;
+				if (rune.ends_with(L"-Rune")) rune.remove_suffix(5);
+				if (rune.starts_with(L"Rune ")) rune.remove_prefix(5);
+				recipe.hint.compact += rune;
 				++recipe.sockets;
 			}
 			if (!recipe.allowed.empty() && recipe.sockets && !recipe.hint.name.empty())
@@ -144,7 +150,7 @@ void RunewordBaseCondition::Initialize(uint32_t, const utility::string_umap<std:
 }
 
 bool RunewordBaseCondition::Evaluate(Unit* item) {
-	match = nullptr;
+	matches.clear();
 	if (!item || recipes.empty()) return false;
 	int sockets = ReadBaseSockets(item);
 	if (auto it = ITEM_ACTIONS.find(item->dwUnitId); it != ITEM_ACTIONS.end())
@@ -159,10 +165,9 @@ bool RunewordBaseCondition::Evaluate(Unit* item) {
 		if (recipe.sockets != sockets ||
 			std::any_of(recipe.excluded.begin(), recipe.excluded.end(), applies) ||
 			!std::any_of(recipe.allowed.begin(), recipe.allowed.end(), applies)) continue;
-		match = &recipe.hint;
-		return true;
+		matches.push_back(&recipe.hint);
 	}
-	return false;
+	return !matches.empty();
 }
 
 bool PrefixCondition::Evaluate(Unit* pItem) {

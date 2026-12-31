@@ -15,13 +15,13 @@ void Rule::EvaluateActionResult(ActionResult& actionResult, Unit* pItem) const {
 		for (const auto& condition : m_Conditions) {
 			if (condition->GetType() == ConditionType::RUNEWORD_BASE ||
 				condition->GetType() == ConditionType::RUNEWORD_POTENTIAL)
-				actionResult.runeword = static_cast<const RunewordBaseCondition&>(*condition).Match();
+				actionResult.runewords = &static_cast<const RunewordBaseCondition&>(*condition).Matches();
 		}
 	}
 	for (auto& action : m_Actions) {
 		action->SetResult(actionResult, pItem);
 	}
-	actionResult.runeword = nullptr;
+	actionResult.runewords = nullptr;
 }
 
 uint32_t Rule::GetLineNumber() const {

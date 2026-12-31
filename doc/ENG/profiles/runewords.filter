@@ -1,12 +1,12 @@
-# First matching recipe wins. Edit the two lists to set your priorities.
+# Prioritize these names, then show all remaining recipes in the tooltip.
 Show
-    RunewordBase "Spirit", "Insight", "Enigma", "Stealth"
+    RunewordBase "Spirit", "Insight", "Enigma", "Stealth", Any
     SetName {Name} {Green}[{Runeword}]
-    SetDescription {Description}{Newline}{Green}{RunewordInfo}
+    SetDescription {Description}{RunewordList}{Newline}
 
 Show
-    RunewordPotential "Spirit", "Insight", "Enigma", "Stealth"
+    RunewordPotential "Spirit", "Insight", "Enigma", "Stealth", Any
     SetName {Name} {Gold}[Larzuk {LarzukSockets}: {Runeword}]
-    SetDescription {Description}{Newline}{Gold}After Larzuk: {RunewordInfo}
+    SetDescription {Description}{RunewordList}{Newline}{Gold}After Larzuk ({LarzukSockets}){Newline}
 
 Include "../item.filter"

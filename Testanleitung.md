@@ -101,15 +101,27 @@ Beide Level erlauben ganze Zahlen ab 0. Die bestehenden Bodenfunde werden sofort
 
 ### Runenwort-Rohlinge und Schwierigkeitsgrad testen
 
-Mit `/profile runewords` das Beispielprofil laden. Es markiert Rohlinge für Spirit, Insight, Enigma und Stealth. Für alle übrigen Gegenstände gelten die eingebundenen Regeln der `item.filter`. Mit `/profile default` oder dem vorherigen Profilnamen zurückwechseln.
+Mit `/profile runewords` das Beispielprofil laden. Es markiert passende Rohlinge und führt im Tooltip alle passenden Rezepte auf. Spirit, Insight, Enigma und Stealth haben Vorrang. Für alle übrigen Gegenstände gelten die eingebundenen Regeln der `item.filter`. Mit `/profile default` oder dem vorherigen Profilnamen zurückwechseln.
 
 1. Ein geeignetes Kristallschwert mit vier leeren Sockeln sollte bei freigeschaltetem Spirit den grünen Zusatz `[Spirit]` erhalten. Im Tooltip steht die Reihenfolge der Runen. Zur Kontrolle einen bereits teilweise belegten oder magischen Gegenstand vergleichen. Bei beiden bleibt der Zusatz aus.
 2. Ein ungesockeltes normales Kristallschwert mit Itemlevel 26 bis 40 sollte den goldenen Zusatz `[Larzuk 4: Spirit]` erhalten. Die Quest muss dafür nicht eingelöst werden. Ein entsprechendes Schwert ab Itemlevel 41 bekommt diesen Zusatz nicht.
-3. Die beiden Listen in `profiles/runewords.filter` lassen sich unabhängig bearbeiten. Der erste passende Name gewinnt. `Any` verwendet die Reihenfolge der Spieltabelle. Nach Änderungen `/reload` eingeben. Ein unbekannter Name soll die bisherige Auswahl aktiv lassen.
+3. Die beiden Listen in `profiles/runewords.filter` lassen sich unabhängig bearbeiten. Der erste Treffer bestimmt den Namenszusatz. `Any` am Ende ergänzt die übrigen Treffer in der Reihenfolge der Spieltabelle. Nach Änderungen `/reload` eingeben. Ein unbekannter Name soll die bisherige Auswahl aktiv lassen.
 
 `RunewordBase` verlangt genau die passende Zahl leerer Sockel. `RunewordPotential` prüft ungesockelte Gegenstände anhand der Larzuk-Prognose. Beide werten die geladenen 1.13c-Rezepte aus und überspringen weiterhin als serverexklusiv markierte Einträge. Die Anzeige prüft weder den Runenbestand noch die Verfügbarkeit der Quest.
 
-Für eine eigene Regel funktionieren `{Runeword}`, `{RunewordRunes}` und `{RunewordInfo}` im Namen und im Tooltip derselben Regel. Dieses Beispiel beschränkt die Anzeige auf Bodenfunde ab Alptraum.
+**Kompakte Anzeige** — `{RunewordList}` zeigt die passenden Runenwörter der aktuellen Regel mit weißen Namen und orangefarbenen Runenfolgen ohne Leerzeichen. Zwei kurze Einträge trennt ein grauer Strich. Ab dem dritten Eintrag oder bei mehr als 50 sichtbaren Zeichen für ein Paar beginnt eine neue Zeile. Das Spiel zeichnet die erste Zeile unten.
+
+Die folgende Regel kann die bisherigen händischen Rezeptblöcke ersetzen. `Continue` lässt weitere Filterregeln greifen. Das abschließende `Any` ergänzt weitere mögliche Runenwörter. Ohne `, Any` erscheinen nur Treffer aus den drei angegebenen Rezepten.
+
+```text
+Show
+    Rarity Normal
+    RunewordBase "Spirit", "Passion", "Oath", Any
+    SetDescription {Description}{RunewordList}{Newline}
+    Continue
+```
+
+Für den ersten Treffer funktionieren `{Runeword}`, `{RunewordRunes}` und `{RunewordInfo}` im Namen und im Tooltip derselben Regel. Dieses Beispiel beschränkt die Anzeige auf Bodenfunde ab Alptraum.
 
 ```text
 Show

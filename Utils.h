@@ -58,8 +58,9 @@ VendorOffer ReadVendorOffer(Unit* item, bool withPrice);
 VendorOffer GetVendorOffer(Unit* item, bool withPrice);
 
 struct RunewordHint {
-    std::wstring name, runes;
+    std::wstring name, runes, compact;
 };
+using RunewordMatches = std::vector<const RunewordHint*>;
 int ReadBaseSockets(const Unit* item);
 
 struct LarzukResult {
