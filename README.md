@@ -1,37 +1,35 @@
 # d2lootfilter
 
-d2lootfilter is a loot filter for Diablo II: Lord of Destruction 1.10f, 1.13c and 1.14d. Load it with [PlugY](http://plugy.free.fr/en/index.html) or another compatible mod loader. Edit `item.filter` to choose which drops appear, how they look and when you receive a chat notification.
+A loot filter for **Diablo II: Lord of Destruction** 1.10f, 1.13c and 1.14d.
+Edit [item.filter](doc/ENG/item.filter) to decide what appears on the ground,
+how items look in your inventory and which drops trigger a chat notification.
 
-This fork can update ground loot as your backpack, tomes and belt fill up. On **1.13c** you can also [mute hidden drops](#hidden-drop-sounds) or control their sounds with your ping level. **Hidden drops keep their normal sounds by default**, including when you use an existing filter.
+**Testing on 1.13c?** Get the [test build](https://github.com/threehundredtwentyone/d2lootfilter/actions/workflows/build-branch.yaml?query=branch%3Atest%2Ffilter-workflow)
+and follow the [installation steps](#installing). The test branch adds three
+loot display modes, character settings and vendor filters on supported 1.13c
+clients. Check the [German test guide](Testanleitung.md) for in-game checks.
 
-* [Sample Filter](doc/ENG/item.filter)
-* [Features](#Features)
-* [Conditions and actions added in this fork](#conditions-and-actions-added-in-this-fork)
-* [Installing](#Installing)
-* [Basic Syntax](#Basic-Syntax)
-* [Operators](#Operators)
-* [Conditions](#Conditions)
-    * [Item modes](#item-modes)
-    * [Live inventory filters](#live-inventory-filters)
-        * [Belt potions](#belt-potions)
-        * [Scrolls and tomes](#scrolls-and-tomes)
-    * [Stats](#Stats)
-* [Actions](#Actions)
-* [Styles](#Styles)
-* [Reloading, profiles and includes](#reloading-profiles-and-includes)
-* [Settings](#Settings)
-    * [Hidden drop sounds](#hidden-drop-sounds)
-* [In Game Commands](#In-Game-Commands)
-* [Credits](#Credits)
+> Back up your saves and filter files before testing. An experimental build
+> can crash or hide a drop you wanted to keep.
 
-**This has not been heavily tested, crashes may happen, and items may be lost**
+## Quick links
+
+- [Features](#features) · [Conditions added in this fork](#conditions-and-actions-added-in-this-fork) · [Installing](#installing)
+- [Display controls](#display-controls) · [Profiles and includes](#reloading-profiles-and-includes) · [Character settings](#character-settings)
+- [Filter syntax](#basic-syntax) · [Operators](#operators) · [Conditions](#conditions) · [Item modes](#item-modes)
+- [Location, sockets and crafting](#location-larzuk-sockets-and-craft-level) · [Vendor filters](#vendor-filters) · [Live inventory filters](#live-inventory-filters)
+- [Stats](#stats) · [Actions](#actions) · [Styles](#styles) · [Settings](#settings) · [Hidden drop sounds](#hidden-drop-sounds)
+- [In-game commands](#in-game-commands) · [Character cleanup](#cleaning-up-missing-characters) · [Build and test](#build-and-test) · [Credits](#credits)
 
 ### Features
 
-* Show or hide items by type, rarity, sockets, stats and character level.
+* Show or hide items by type, rarity, sockets, stats, character level and difficulty.
+* Switch profiles in game. Use `Include` to share rules across profiles. An invalid reload keeps the last working filter active.
+* On supported 1.13c clients, cycle through **Off → Filtered → All** with the game's Show Items key. Each character keeps a separate profile, filter level, ping level and display mode.
+* Highlight shop offers by merchant, purchase price or available gold on 1.13c. Preview Larzuk sockets and the projected crafted item level in tooltips.
 * Show supplies when you have room for them and display the remaining capacity of stacks, tomes and belt columns.
 * Customize item names, descriptions, borders, background colors and minimap icons.
-* Set chat notifications by ping level. On 1.13c, choose separately whether hidden items make a drop sound.
+* Set chat notifications by ping level. On 1.13c, choose separately whether hidden items make a drop sound. Hidden drops keep their normal sounds by default.
 * Reload rules in game with `/reload`. The plugin reports parsing errors in game and writes them to `d2lootfilter-errors.log` when the game directory is writable.
 
 The same rule can change an item's appearance on the ground and in your inventory and announce the drop in chat.
@@ -44,7 +42,9 @@ Use `/debug` to see which rules matched an item. Inventory background colors can
 
 ### Conditions and actions added in this fork
 
-Compared with [dschu012/d2lootfilter](https://github.com/dschu012/d2lootfilter/tree/69f8f1b52250e4f427ba9cbece3ee5f7e927e4a3), this fork adds four [conditions](#conditions) and extends two existing [actions](#actions). Use the condition to test a value and the matching placeholder in either `SetName` or `SetDescription` to display it.
+This fork extends [dschu012/d2lootfilter](https://github.com/dschu012/d2lootfilter/tree/69f8f1b52250e4f427ba9cbece3ee5f7e927e4a3).
+Use these conditions to select items. The corresponding placeholders work in
+both `SetName` and `SetDescription`.
 
 | Condition | Action placeholder | Value |
 | --- | --- | --- |
@@ -52,6 +52,12 @@ Compared with [dschu012/d2lootfilter](https://github.com/dschu012/d2lootfilter/t
 | `MaxQuantity` | `{MaxQuantity}` | Maximum stack size for that item, including bonuses. |
 | `InventoryQuantity` | `{InventoryQuantity}` | Total units in matching backpack stacks, matching belt columns for potions, or corresponding tomes for scrolls. |
 | `InventoryMaxQuantity` | `{InventoryMaxQuantity}` | Combined capacity of those stacks, columns or tomes. |
+| `Location` | `{Location}` | Ground, inventory, stash, cube, vendor or another [item location](#location-larzuk-sockets-and-craft-level). |
+| `LarzukSockets` | `{LarzukSockets}` | Guaranteed socket count. The placeholder shows `1-2` for a random outcome. |
+| `CraftLevel` | `{CraftLevel}` | Predicted item level after crafting. |
+| `BuyPrice` | `{BuyPrice}` | Price of one purchase from the current vendor (1.13c). |
+| `Affordable` | `{Affordable}` | Whether carried and personal stash gold cover the price (1.13c). |
+| `VendorName` | `{VendorName}` | Name of the current merchant (1.13c). |
 
 This rule shows the stack count in the item name and the inventory totals in the tooltip.
 
@@ -65,18 +71,34 @@ Show
 See [live inventory filters](#live-inventory-filters) for belt and tome examples.
 
 ### Installing
-* Download this fork's [d2lootfilter.dll](https://github.com/threehundredtwentyone/d2lootfilter/releases/download/latest/d2lootfilter.dll) and optional [sample filter](https://github.com/threehundredtwentyone/d2lootfilter/releases/download/latest/item.filter). Back up your existing filter before replacing it.
-* Follow instructions below, depending on your DLL mod loader
 
-#### For PlugY:
-* Copy both files to your PlugY directory.
-* Change `DllToLoad=` to `DllToLoad=d2lootfilter.dll` in PlugY.ini
+1. Close the game and back up your existing DLL, filter and settings.
+2. Choose the [latest successful test branch run](https://github.com/threehundredtwentyone/d2lootfilter/actions/workflows/build-branch.yaml?query=branch%3Atest%2Ffilter-workflow)
+   and download **d2lootfilter-win32-test** under **Artifacts**. The
+   [master release](https://github.com/threehundredtwentyone/d2lootfilter/releases/tag/latest)
+   is built separately and may have different features.
+3. Copy `d2lootfilter.dll` to the directory used by your loader. Keep your
+   current `item.filter` and `d2lootfilter.ini`. For a new installation,
+   start with the bundled `item.filter`.
+4. To try the examples, copy the `profiles` directory next to the file
+   configured by `Path`. If that file has a different name, update the final
+   `Include` in each example.
+5. Enable the DLL in your loader and start a game. Use `/profile` to check
+   the active filter and `/reload` after editing it.
 
-#### For BaseMod:
-<sub>Tested on BaseMod 1.13.9, Windows 10 and Diablo 2 LOD 1.14d</sub>
+| Loader | DLL location | Configuration |
+| --- | --- | --- |
+| PlugY | PlugY directory | Add `d2lootfilter.dll` to `DllToLoad` in `PlugY.ini`. |
+| BaseMod | Diablo II directory containing `BaseMod.ini` | In `[ExtraDll2]`, set `LoadDll2=d2lootfilter.dll` and `Enabled=1`. |
 
-* Copy both files to your Diablo 2 directory, where you installed `BaseMod.ini` .
-* In `BaseMod.ini`, in `ExtraDll2` section change `LoadDll2=` to `LoadDll2=d2lootfilter.dll` and `Enabled=0` to `Enabled=1`
+### Example profiles
+
+| Command | What to look for |
+| --- | --- |
+| [`/profile farming`](doc/ENG/profiles/farming.filter) | Item levels on rare and unique items. |
+| [`/profile properties`](doc/ENG/profiles/properties.filter) | Item location, predicted Larzuk sockets and crafted levels on magic amulets. |
+| [`/profile vendor`](doc/ENG/profiles/vendor.filter) | Green or red prices based on available gold at the current shop (1.13c). |
+| `/profile default` | Return to your base filter. |
 
 ### Basic Syntax
 
@@ -102,7 +124,7 @@ Show
 
 ### Operators
 
-The operators are as followed. If no operator is specified `=` is implied.
+Omitting the operator implies `=`. For example, `Difficulty hell` and `Difficulty = Hell` select the same difficulty.
 
 | Operator | Description |
 |-|-|
@@ -374,13 +396,13 @@ Use `SetName {Name} [{Quantity}/{MaxQuantity}]` for one stack and
 for backpack totals. All four placeholders work in either action.
 
 * Name and Description can use the following color tokens. `{White}`, `{Red}`, `{Green}`, `{Blue}`, `{Gold}`, `{Gray}`, `{Black}`, `{Tan}`, `{Orange}`, `{Yellow}`, `{Purple}`, `{Dark Green}`.
-* Name and Description can use the following special tokens: `{Price}` (Item Price), `{Sockets}` (Number of sockets), `{Quantity}` (current stack count, e.g. `SetName {Name} [{Quantity}]`). This displays the count without changing it.
+* Use `{Price}` for the selling price, `{Sockets}` for the existing socket count and `{Item Level}` for the current item level. See the [placeholder table](#conditions-and-actions-added-in-this-fork) for inventory, crafting and shop values.
 
 | Name | Valid Values |
 |-|-|
 | SetStyle `<Value>` | Sets the styling for an item. A style is a group of actions that will be applied. See [Styles](#Styles). |
 | SetName `<Value>` | Sets the name for an item. Special token `{Name}` is the base name for the item. When using continue it will append from the previous condition block. |
-| SetDescription `<Value>` | Sets the description for an item.  Special token `{Description}` is the base name for the item. When using continue it will append from the previous condition block. |
+| SetDescription `<Value>` | Sets the description for an item.  Use `{Description}` to preserve the original tooltip or text from an earlier matching block with `Continue`. |
 | SetBackgroundColor `<Value>` | Sets the background color of the item when on the ground. Pallette index color or White, Red, Green, Blue, Gold, Gray, Black, Tan, Orange, Yellow, Purple, Dark Green |
 | SetInventoryColor `<Value>` | Sets the background color of the item when in your inventory. Value is a pallette index color. |
 | SetBorderColor `<Value>` | Sets the border color of the item when on the ground. Value is a pallette index color. |
@@ -423,6 +445,43 @@ If neither the saved profile nor the base filter loads, loot remains unfiltered.
 Correct the reported error and select the profile again. The game reports errors on screen and
 logs them to `d2lootfilter-errors.log` if the directory is writable.
 
+A profile is a separate filter file in a `profiles` directory beside the file
+specified by `Path`. Copy [farming.filter](doc/ENG/profiles/farming.filter) into
+that directory and enter `/profile farming`. The example adds an item level
+to rare and unique names before applying the regular filter. Adapt the include
+if your base file has a different name. Profile names allow 1–64 ASCII letters,
+digits, underscores or hyphens. Use `/profile` to check the active profile.
+`/profile default` restores the file specified by `Path` and remembers that
+choice for this character. Profile selection works even with `AltToggle=0`.
+Profile files remain shared. Changing a level re-evaluates existing drops
+without repeating alerts. If a level cannot be saved, the previous value
+remains active.
+
+If a saved profile is missing or invalid on startup or character switch,
+the filter tries the base file without overwriting the saved profile name.
+After repairing the file, select it again with `/profile <name>`.
+
+```text
+Show
+    Rarity Rare, Unique
+    SetName {Name} [ilvl {Item Level}]
+    Continue
+
+Include "../item.filter"
+```
+
+- Place `Include` between complete blocks. Paths are relative to the file
+  containing the directive. Double quotes are optional. Included rules run
+  in place, so an earlier matching rule without `Continue` still stops evaluation.
+- Styles are shared across files. Each name and the global `PlayHiddenDrops`
+  setting may be defined once. Include cycles and recursive styles are errors.
+  The reader accepts up to 16 nested files including the root and 200,000 total lines.
+- With includes, `/debug` shows rule numbers in expanded file order.
+  `/test <number>` reports the source file and its original line for that rule.
+  Without includes, rule numbers remain the physical line numbers.
+
+### Display controls
+
 On supported 1.13c clients, open **Options → Configure Controls → Show Items**.
 Assign either or both keyboard slots and accept the changes. The filter
 reads the current character's bindings directly, without a reload. Keep
@@ -440,6 +499,18 @@ the cycle. When no ground label is under the cursor, both toggle modes
 preserve the current world target so you can still see names on chests,
 doors and exits. A hovered loot label takes priority. Verify both item
 pickup and object interaction in game.
+
+Escape suspends labels so the game can close a panel or open the game menu
+on the first press. The selected mode resumes after the menu closes. Focus
+changes and temporary reveals also leave the selection intact.
+
+To restore the game's usual hold behavior, set `AltToggle=0` under `[Setting]`
+and run `/reload`. Clients without the verified 1.13c layout retain that behavior.
+Holding **End** remains an optional shortcut to reveal hidden drops temporarily.
+If the same key is bound to Show Items, the toggle takes priority.
+Neither option changes debug mode, chat or drop sound rules.
+
+### Character settings
 
 On supported 1.13c clients, all characters share one `d2lootfilter.state`
 file beside `d2lootfilter.ini`. Each character name has its own section.
@@ -510,51 +581,6 @@ all game instances and copy the backup over `d2lootfilter.state`. Saves and
 old individual settings files remain untouched. An old individual file can
 still be imported if its name is used again.
 
-Escape suspends labels so the game can close a panel or open the game menu
-on the first press. The selected mode resumes after the menu closes. Focus
-changes and temporary reveals also leave the selection intact.
-
-To restore the game's usual hold behavior, set `AltToggle=0` under `[Setting]`
-and run `/reload`. Clients without the verified 1.13c layout retain that behavior.
-Holding **End** remains an optional shortcut to reveal hidden drops temporarily.
-If the same key is bound to Show Items, the toggle takes priority.
-Neither option changes debug mode, chat or drop sound rules.
-
-A profile is a separate filter file in a `profiles` directory beside the file
-specified by `Path`. Copy [farming.filter](doc/ENG/profiles/farming.filter) into
-that directory and enter `/profile farming`. The example adds an item level
-to rare and unique names before applying the regular filter. Adapt the include
-if your base file has a different name. Profile names allow 1–64 ASCII letters,
-digits, underscores or hyphens. Use `/profile` to check the active profile.
-`/profile default` restores the file specified by `Path` and remembers that
-choice for this character. Profile selection works even with `AltToggle=0`.
-Profile files remain shared. Changing a level re-evaluates existing drops
-without repeating alerts. If a level cannot be saved, the previous value
-remains active.
-
-If a saved profile is missing or invalid on startup or character switch,
-the filter tries the base file without overwriting the saved profile name.
-After repairing the file, select it again with `/profile <name>`.
-
-```text
-Show
-    Rarity Rare, Unique
-    SetName {Name} [ilvl {Item Level}]
-    Continue
-
-Include "../item.filter"
-```
-
-- Place `Include` between complete blocks. Paths are relative to the file
-  containing the directive. Double quotes are optional. Included rules run
-  in place, so an earlier matching rule without `Continue` still stops evaluation.
-- Styles are shared across files. Each name and the global `PlayHiddenDrops`
-  setting may be defined once. Include cycles and recursive styles are errors.
-  The reader accepts up to 16 nested files including the root and 200,000 total lines.
-- With includes, `/debug` shows rule numbers in expanded file order.
-  `/test <number>` reports the source file and its original line for that rule.
-  Without includes, rule numbers remain the physical line numbers.
-
 ### Settings
 
 On the first successful load the plugin creates `d2lootfilter.ini` if needed. Edit these values in its `[Setting]` section.
@@ -599,6 +625,22 @@ The filter has a few in-game commands for changing settings.
 | `/test <number>` | Tests a specific rule (by line number) against your currently hovered mouse item. |
 | `/filterlevel <number>` or `/fl <number>` | Set the filter level for this character. |
 | `/pinglevel <number>` or `/pl <number>` | Set the notification level for this character. |
+
+### Build and test
+
+Use Windows with the MSVC v145 C++ toolset, x86 build tools and the Windows SDK.
+From a Visual Studio Developer Command Prompt at the repository root, build
+the Win32 DLL without copying it to a game directory.
+
+```bat
+msbuild d2lootfilter.vcxproj /t:Rebuild /p:Configuration=Release /p:Platform=Win32 /p:PostBuildEventUseInBuild=false
+```
+
+The DLL is written to `Release\d2lootfilter.dll`. With Visual Studio 18
+Build Tools installed in the default location, run `tests\run.cmd` to build
+and run the regression suite. Pass an absolute filter path to check a custom
+file as well. The tests use simulated game calls and files under
+`Release\tests`. Check the [test guide](Testanleitung.md) for live gameplay.
 
 ### Credits
 
