@@ -127,6 +127,7 @@ if defined D2Path (
     <ClInclude Include="D2Constants.h" />
     <ClInclude Include="D2Tables.h" />
     <ClInclude Include="D2Ptrs.h" />
+    <ClInclude Include="D2GLCompat.h" />
     <ClInclude Include="D2Structs.h" />
     <ClInclude Include="Expression.h" />
     <ClInclude Include="Globals.h" />

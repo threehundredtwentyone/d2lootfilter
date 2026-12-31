@@ -1,4 +1,5 @@
 #include "ItemFilter.h"
+#include "D2GLCompat.h"
 #include "Hooking.h"
 #include <cassert>
 #include <filesystem>
@@ -378,6 +379,59 @@ static void testLabelKeyLayout() {
     }
 }
 
+static BOOL mockHD = TRUE;
+static BOOL __stdcall configQuery(int key) {
+    assert(key == 3);
+    return mockHD;
+}
+static BOOL frameFlag;
+static void __fastcall recordFrame(const wchar_t*, int, int, uint32_t, uint32_t) {
+    frameFlag = *D2CLIENT_ShowItems;
+}
+static void __fastcall recordHealth(const wchar_t* name, int x, int y, uint32_t color, uint32_t centered, uint32_t hp) {
+    assert(!wcscmp(name,L"monster") && x == 534 && y == 32 && color == 4 && centered == 0 && hp == 67);
+    frameFlag = *D2CLIENT_ShowItems;
+}
+static int labelDraws, borderDraws;
+static void __fastcall recordLabel(const wchar_t* text, uint32_t x, uint32_t y, TextColor color, uint32_t) {
+    assert(!wcscmp(text, L"ID") && x == 104 && y == 147 && color == TextColor::WHITE);
+    ++labelDraws;
+}
+static void __stdcall recordBorder(RECT* rect, uint8_t index) {
+    assert(rect->left == 101 && rect->right == 139 && index == 13);
+    ++borderDraws;
+}
+static void testStyledLabel() {
+    auto oldDraw = D2WIN_D2DrawText;
+    auto oldRect = D2GFX_DrawRect;
+    D2WIN_D2DrawText = recordLabel;
+    D2GFX_DrawRect = recordBorder;
+    D2GLCompat::GroundLabel label{100,130,140,150,&item,L"ID",0,1,0};
+    assert(!D2GLCompat::DrawStyledLabel(label));
+    D2GLCompat::query = configQuery;
+    mockHD = FALSE;
+    assert(!D2GLCompat::DrawStyledLabel(label));
+    mockHD = TRUE;
+    auto& action = ITEM_ACTIONS.at(item.dwUnitId);
+    action.bBorderPaletteIndexSet = true;
+    action.nBorderPaletteIndex = 13;
+    assert(D2GLCompat::DrawStyledLabel(label));
+    assert(labelDraws == 1 && borderDraws == 1 && palette == 42);
+    label.mode = 5;
+    assert(D2GLCompat::DrawStyledLabel(label));
+    assert(labelDraws == 2 && borderDraws == 2 && palette == 42);
+    action.bBorderPaletteIndexSet = false;
+    action.bBackgroundPaletteIndexSet = false;
+    assert(!D2GLCompat::DrawStyledLabel(label));
+    action.bBackgroundPaletteIndexSet = true;
+    label.item = nullptr;
+    assert(!D2GLCompat::DrawStyledLabel(label));
+    D2GLCompat::query = nullptr;
+    D2WIN_D2DrawText = oldDraw;
+    D2GFX_DrawRect = oldRect;
+    std::wcout << L"D2GL ground style, hover, HD off and native fallback passed" << std::endl;
+}
+
 static void testAltCycle() {
     testLabelKeyLayout();
     auto* originalLookup = D2CLIENT_fpGroundHoverUnit;
@@ -589,6 +643,54 @@ static void testAltCycle() {
     tap();
     labels = FALSE; // delayed processing of the key-up
     expect(true, false);
+    D2GLCompat::originalFrame = recordFrame;
+    D2GLCompat::originalHealthFrame = recordHealth;
+    Unit object{};
+    worldTarget = &object;
+    auto frame = [&](BOOL expected) {
+        frameFlag = -1;
+        D2GLCompat::DrawFrame(L"test", 0, 0, 0, 0);
+        assert(frameFlag == expected && labels == TRUE);
+        frameFlag = -1;
+        D2GLCompat::DrawHealthFrame(L"monster", 534, 32, 4, 0, 67);
+        assert(frameFlag == expected && labels == TRUE);
+    };
+    object.dwUnitType = UnitType::OBJECT;
+    frame(TRUE);
+    D2GLCompat::query = configQuery;
+    mockHD = FALSE;
+    frame(TRUE);
+    mockHD = TRUE;
+    for (auto type : {UnitType::OBJECT, UnitType::TILE, UnitType::PLAYER, UnitType::MONSTER}) {
+        object.dwUnitType = type;
+        frame(FALSE);
+    }
+    worldTarget = &item;
+    frame(TRUE);
+    panel = 1;
+    frame(FALSE);
+    panel = 0;
+    worldTarget = nullptr;
+    frame(TRUE);
+    D2GLCompat::originalFrame = nullptr;
+    D2GLCompat::originalHealthFrame = nullptr;
+    STYLESTRUCT style{WS_OVERLAPPEDWINDOW, 0};
+    for (BOOL active : {FALSE, TRUE}) {
+        mockHD = active;
+        message(WM_SYSKEYDOWN);
+        message(WM_STYLECHANGED, static_cast<WPARAM>(GWL_STYLE), reinterpret_cast<LPARAM>(&style));
+        message(WM_SYSKEYUP);
+        expect(true, false);
+        std::swap(style.styleOld, style.styleNew);
+    }
+    tap();
+    expect(true, true);
+    tap();
+    expect(false, false);
+    tap();
+    expect(true, false);
+    D2GLCompat::query = nullptr;
+    std::wcout << L"D2GL frames, flag restoration, window style and Alt cycle passed" << std::endl;
     checkPanels(false);
     message(WM_SYSKEYDOWN, VK_MENU, 1L << 24);
     message(WM_SYSKEYUP, VK_MENU, 1L << 24);
@@ -1680,6 +1782,7 @@ int main(int argc, char** argv) {
     render(reinterpret_cast<Unit*>(13), 0);
     render(reinterpret_cast<Unit*>(0x12345678), 0);
     render(&item, 42);
+    testStyledLabel();
     live = nullptr;
     render(&item, 0);
     StatsCondition bow(L"\"+%d to Bow and Crossbow Skills\" = 0");

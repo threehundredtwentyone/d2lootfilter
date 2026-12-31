@@ -1,5 +1,6 @@
 #include <Windows.h>
 #include "D2Ptrs.h"
+#include "D2GLCompat.h"
 #include "D2Tables.h"
 #include "D2Structs.h"
 #include "ItemFilter.h"
@@ -994,6 +995,7 @@ static void PollStackRules() {
 }
 
 void __stdcall ItemFilter::DrawGameUI() {
+	if (DLLBASE_D2CLIENT && D2CLIENT_ShowItems) D2GLCompat::Initialize();
 	if (!IsTxtDataLoaded()) {
 		// The client may clear its UI between games. Only key presses expire.
 		pendingLabelKey = 0;
@@ -1396,6 +1398,111 @@ void __stdcall ItemFilter::DrawGroundItemRect(DWORD retAddress, BOOL isHovered, 
 	D2GFX_DrawSolidRectEx(nXStart, nYStart, nXEnd, nYEnd, nPaletteIndex, eDrawMode);
 }
 
+namespace D2GLCompat {
+	// D2GL treats the game's Show Items flag as a held Alt key. Hide that
+	// flag only inside a non-loot tooltip call. Restore even on nested draws.
+	class FrameScope {
+		BOOL* flag = nullptr;
+		BOOL saved = FALSE;
+	public:
+		FrameScope() {
+			if (labelMode != LabelMode::Off && D2CLIENT_ShowItems && *D2CLIENT_ShowItems &&
+				HDText() && (PanelOpen() || KeepHoverTooltip())) {
+				flag = D2CLIENT_ShowItems;
+				saved = *flag;
+				*flag = FALSE;
+			}
+		}
+		~FrameScope() { if (flag) *flag = saved; }
+	};
+
+	void __fastcall DrawFrame(const wchar_t* text, int x, int y, uint32_t color, uint32_t centered) {
+		FrameScope scope;
+		originalFrame(text, x, y, color, centered);
+	}
+
+	// D2Win #10070 calls #10085 internally and then stores the unit's
+	// health value. This bypasses the client's plain frame import.
+	void __fastcall DrawHealthFrame(const wchar_t* text, int x, int y, uint32_t color, uint32_t centered, uint32_t hp) {
+		FrameScope scope;
+		originalHealthFrame(text, x, y, color, centered, hp);
+	}
+
+	bool DrawStyledLabel(const GroundLabel& label) {
+		if (!HDText() || !D2WIN_D2DrawText || !D2GFX_DrawSolidRectEx || !D2GFX_DrawRect ||
+			!IsTrackedItem(label.item) || !IsDrop(label.item) || !HasCurrentDisplayActions(label.item))
+			return false;
+		const auto& action = ITEM_ACTIONS.at(label.item->dwUnitId);
+		if (ApplyDropVisibility(label.item, action)) return true;
+		const bool hovered = label.mode == static_cast<uint32_t>(DrawMode::NORMAL);
+		if (!action.bBackgroundPaletteIndexSet && !action.bBorderPaletteIndexSet &&
+			!(hovered && ItemFilter::IsFilterDebug())) return false;
+		if (label.right <= label.left || label.bottom <= label.top ||
+			!wmemchr(label.text, 0, _countof(label.text))) return false;
+
+		// D2GL replaces D2Win's rectangular text entirely. Reuse the same
+		// palette, opacity, border and debug path as the original renderer.
+		ItemFilter::DrawGroundItemRect(0, hovered, label.item, label.left, label.top,
+			label.right, label.bottom, static_cast<uint8_t>(label.background), static_cast<DrawMode>(label.mode));
+		D2WIN_D2DrawText(label.text, label.left + 4, label.bottom - 3, static_cast<TextColor>(label.color), 0);
+		return true;
+	}
+
+	using RectText = void (__fastcall*)(const wchar_t*, int, int, uint32_t, uint32_t, uint32_t);
+	static RectText originalLabel = nullptr;
+	static void __fastcall DrawLabel(const wchar_t* text, int x, int y, uint32_t bg, uint32_t mode, uint32_t color) {
+		const auto offset = reinterpret_cast<uintptr_t>(text) - (DLLBASE_D2CLIENT + 0x11FEF8 + offsetof(GroundLabel, text));
+		if (offset < sizeof(GroundLabel) * 32 && offset % sizeof(GroundLabel) == 0) {
+			const auto& label = *reinterpret_cast<const GroundLabel*>(DLLBASE_D2CLIENT + 0x11FEF8 + offset);
+			if (label.left == x && label.bottom == y && DrawStyledLabel(label)) return;
+		}
+		originalLabel(text, x, y, bg, mode, color);
+	}
+
+	static bool MatchesImport(const BYTE* stub, uintptr_t slot, FARPROC expected) {
+		return expected && stub[0] == 0xFF && stub[1] == 0x25 &&
+			!memcmp(stub + 2, &slot, sizeof(slot)) && *reinterpret_cast<FARPROC*>(slot) == expected;
+	}
+
+	void Initialize() {
+		// PlugY can initialize before the renderer. Resolve once on the
+		// first game UI draw. Never load a graphics DLL or change its config.
+		static bool checked = false;
+		if (checked || GetGameVersion() != D2Version::V113c) return;
+		checked = true;
+		for (auto name : { "glide3x.dll", "ddraw.dll" }) {
+			if (const auto module = GetModuleHandleA(name)) {
+				query = reinterpret_cast<Query>(GetProcAddress(module, "_d2glConfigQueryImpl@4"));
+				if (query) break;
+			}
+		}
+		if (!query) return;
+		const auto win = reinterpret_cast<HMODULE>(DLLBASE_D2WIN);
+		const auto frame = GetProcAddress(win, MAKEINTRESOURCEA(10085));
+		const auto health = GetProcAddress(win, MAKEINTRESOURCEA(10070));
+		const auto label = GetProcAddress(win, MAKEINTRESOURCEA(10013));
+		auto* frameStub = reinterpret_cast<BYTE*>(DLLBASE_D2CLIENT + 0xD384);
+		auto* healthStub = reinterpret_cast<BYTE*>(DLLBASE_D2CLIENT + 0xD360);
+		auto* labelStub = reinterpret_cast<BYTE*>(DLLBASE_D2CLIENT + 0xD3AE);
+		auto* draw = reinterpret_cast<BYTE*>(DLLBASE_D2CLIENT + 0x5946E);
+		const BYTE labelCall[] = {0x8D, 0x8E, 0xFC, 0xFE, 0xFF, 0xFF, 0xE8, 0x3B, 0x3F, 0xFB, 0xFF};
+		// Only adapt verified client calls. D2Win remains under D2GL's control.
+		if (MatchesImport(frameStub, DLLBASE_D2CLIENT + 0xCEBC8, frame)) {
+			originalFrame = reinterpret_cast<Frame>(frame);
+			Hooking::SetJmp(frameStub, &DrawFrame, 6);
+		}
+		if (MatchesImport(healthStub, DLLBASE_D2CLIENT + 0xCEBB0, health)) {
+			originalHealthFrame = reinterpret_cast<HealthFrame>(health);
+			Hooking::SetJmp(healthStub, &DrawHealthFrame, 6);
+		}
+		if (MatchesImport(labelStub, DLLBASE_D2CLIENT + 0xCEBA4, label) &&
+			!memcmp(draw - 6, labelCall, sizeof(labelCall))) {
+			originalLabel = reinterpret_cast<RectText>(label);
+			Hooking::SetCall(draw, &DrawLabel, 5);
+		}
+	}
+}
+
 void __stdcall ItemFilter::DrawInventoryItemRect(Unit* pItem, uint32_t nXStart, uint32_t nYStart, uint32_t nXEnd, uint32_t nYEnd, uint8_t nPaletteIndex, DrawMode eDrawMode) {
 	//0x08: red, 0xea: blue, 0x76: green.
 	if ((nPaletteIndex == 0xEA || nPaletteIndex == 0x8A)
@@ -1630,6 +1737,13 @@ static bool IsSingleKey(WPARAM key, LPARAM flags) {
 }
 
 LRESULT ItemFilter::WndProc(HWND hWnd, int msg, WPARAM wParam, LPARAM lParam) {
+	// D2GL consumes Enter in Alt+Enter, but forwards the window style
+	// transition. Cancel only a pending Alt tap, even at identical sizes.
+	if (pendingLabelKey == VK_MENU && D2GLCompat::query && msg == WM_STYLECHANGED &&
+		wParam == static_cast<WPARAM>(GWL_STYLE) && lParam) {
+		const auto* style = reinterpret_cast<const STYLESTRUCT*>(lParam);
+		if ((style->styleOld ^ style->styleNew) & WS_CAPTION) pendingLabelKey = 0;
+	}
 	const bool lostFocus = msg == WM_KILLFOCUS ||
 		((msg == WM_ACTIVATEAPP || msg == WM_ACTIVATE) && LOWORD(wParam) == 0);
 	if (lostFocus) escapeHeld = false;

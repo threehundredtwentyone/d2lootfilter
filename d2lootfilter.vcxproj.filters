@@ -53,6 +53,9 @@
     <ClInclude Include="D2Ptrs.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="D2GLCompat.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Utils.h">
       <Filter>Header Files</Filter>
     </ClInclude>

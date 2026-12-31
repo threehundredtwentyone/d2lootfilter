@@ -15,7 +15,7 @@ and filter vendor offers. See the [German test guide](Testanleitung.md) for in-g
 ## Quick links
 
 - [Features](#features) · [Conditions added in this fork](#conditions-and-actions-added-in-this-fork) · [Installing](#installing)
-- [Display controls](#display-controls) · [Profiles and includes](#reloading-profiles-and-includes) · [Character settings](#character-settings)
+- [Display controls](#display-controls) · [D2GL compatibility](#d2gl-compatibility) · [Profiles and includes](#reloading-profiles-and-includes) · [Character settings](#character-settings)
 - [Filter syntax](#basic-syntax) · [Operators](#operators) · [Conditions](#conditions) · [Item modes](#item-modes)
 - [Location, sockets and crafting](#location-larzuk-sockets-and-craft-level) · [Vendor filters](#vendor-filters) · [Live inventory filters](#live-inventory-filters)
 - [Stats](#stats) · [Actions](#actions) · [Styles](#styles) · [Settings](#settings) · [Hidden drop sounds](#hidden-drop-sounds)
@@ -26,6 +26,7 @@ and filter vendor offers. See the [German test guide](Testanleitung.md) for in-g
 * Show or hide items by type, rarity, sockets, stats, character level and difficulty.
 * Switch profiles in game. Use `Include` to share rules across profiles. An invalid reload keeps the last working filter active.
 * On supported 1.13c clients, cycle through **Off → Filtered → All** with the game's Show Items key. Each character keeps a separate profile, filter level, ping level and display mode.
+* Keep object names, inventory tooltips and monster health bars visible with persistent ground labels and [D2GL HD text](#d2gl-compatibility) on 1.13c.
 * Highlight shop offers by merchant, purchase price or available gold on 1.13c. Preview Larzuk sockets and the projected crafted item level in tooltips.
 * Show supplies when you have room for them and display the remaining capacity of stacks, tomes and belt columns.
 * Customize item names, descriptions, borders, background colors and minimap icons.
@@ -401,9 +402,9 @@ for backpack totals. All four placeholders work in either action.
 | SetStyle `<Value>` | Sets the styling for an item. A style is a group of actions that will be applied. See [Styles](#Styles). |
 | SetName `<Value>` | Sets the name for an item. Special token `{Name}` is the base name for the item. When using continue it will append from the previous condition block. |
 | SetDescription `<Value>` | Sets the description for an item.  Use `{Description}` to preserve the original tooltip or text from an earlier matching block with `Continue`. |
-| SetBackgroundColor `<Value>` | Sets the background color of the item when on the ground. Pallette index color or White, Red, Green, Blue, Gold, Gray, Black, Tan, Orange, Yellow, Purple, Dark Green |
-| SetInventoryColor `<Value>` | Sets the background color of the item when in your inventory. Value is a pallette index color. |
-| SetBorderColor `<Value>` | Sets the border color of the item when on the ground. Value is a pallette index color. |
+| SetBackgroundColor `<Value>` | Fills the ground label behind the item name. Use a color name or hexadecimal palette index. |
+| SetInventoryColor `<Value>` | Colors the item's inventory cell. Use a color name or hexadecimal palette index. |
+| SetBorderColor `<Value>` | Outlines the ground label. Use a color name or hexadecimal palette index. Inventory borders are unsupported. |
 | ChatNotify `<Boolean>` | Notify when the item drops in chat. True or False |
 | MinimapIcon `<Value>` | Sets the color of the item on your minimap when on the ground. Value is a pallette index color. |
 | Weight `<Expression>` | Add's a "Weight" to an item. Let's you filter items based on combination of stats. (i.e. `Weight "Barbarian +%d to Warcries" * 100` would make a Warcry weapon w/ +3 warcry's have a weight of 300 while a +2 would have 200). All weights are added together and then can be filtered on w/ `HasWeight` |
@@ -507,6 +508,45 @@ and run `/reload`. Clients without the verified 1.13c layout retain that behavio
 Holding **End** remains an optional shortcut to reveal hidden drops temporarily.
 If the same key is bound to Show Items, the toggle takes priority.
 Neither option changes debug mode, chat or drop sound rules.
+
+### D2GL compatibility
+
+The same filter DLL works with and without D2GL. On supported **1.13c**
+clients the filter detects the loaded [Project Diablo 2 D2GL wrapper](https://github.com/Project-Diablo-2/d2gl)
+automatically. Load the filter once through your usual loader. With PlugY,
+keep a single entry in `DllToLoad` and leave the filter out of D2GL's DLL lists.
+The filter never changes your renderer settings.
+
+| Setup | What to expect |
+| --- | --- |
+| D2GL with HD text | In `Filtered` and `All`, hovering the stash, an inventory item or an enemy still shows its name, description or health bar. Styled drops use HD text inside the game's clickable label area. |
+| D2GL with HD text turned off | The game draws the labels. Switching window modes with **Alt + Enter** preserves the selected display mode with either HD text setting. |
+| No D2GL | The existing rendering and keyboard handling stay in place. No graphics plug-ins are required. |
+
+Ground labels and inventory cells have separate styles. For example, this rule
+gives healing potions a red label with a yellow outline and a red inventory
+cell. Place it before any rule that already finishes processing those potions.
+
+```text
+Show
+    Class Healing Potion
+    SetName {White}HP{Potion Number}
+    SetBackgroundColor Red
+    SetBorderColor Yellow
+    SetInventoryColor Red
+```
+
+**Tested in single player** with D2SE, LoD 1.13c and PlugY 10.00.
+The HD setup used a D2SE-compatible build of [PD2 D2GL](https://github.com/Project-Diablo-2/d2gl/commit/55148de0aec79d487f5bcef1842cfdc3effd2f62),
+[SGD2FreeRes](https://github.com/mir-diablo-ii-tools/SlashGaming-Diablo-II-Free-Resolution) 3.0.4.0
+and [d2fps](https://github.com/Jarcho/d2-rs) 1.0.2 with an 800 × 600 menu
+and 1068 × 600 gameplay. DirectDraw was also tested without D2GL or d2fps.
+Short HD labels can sit slightly above and left of center.
+
+The additional drawing support requires a recognized 1.13c client layout and
+D2GL's configuration query export. The filter skips unrecognized drawing
+calls. This integration does not extend to 1.10f or 1.14d. Other wrappers,
+modified clients and multiplayer were not tested.
 
 ### Character settings
 
