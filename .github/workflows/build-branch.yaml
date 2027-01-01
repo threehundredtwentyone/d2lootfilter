@@ -25,3 +25,27 @@ jobs:
         files: |
           Release/d2lootfilter.dll
           doc/ENG/item.filter
+
+  refresh-d2se:
+    name: Request D2SE package refresh
+    needs: build
+    if: github.repository == 'threehundredtwentyone/d2lootfilter' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 3
+    steps:
+      - name: Trigger the packaging job in the D2GL fork
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.D2GL_DISPATCH_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::Set D2GL_DISPATCH_TOKEN for the D2GL fork with Actions write access."
+            exit 1
+          fi
+          gh api --method POST repos/threehundredtwentyone/d2gl/actions/workflows/build-branch.yaml/dispatches \
+            --input - <<'JSON'
+          {"ref":"master","inputs":{"package_only":true}}
+          JSON
+          echo "Requested the [D2SE package refresh](https://github.com/threehundredtwentyone/d2gl/actions/workflows/build-branch.yaml)." >> "$GITHUB_STEP_SUMMARY"

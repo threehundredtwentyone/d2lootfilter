@@ -517,6 +517,13 @@ automatically. Load the filter once through your usual loader. With PlugY,
 keep a single entry in `DllToLoad` and leave the filter out of D2GL's DLL lists.
 The filter never changes your renderer settings.
 
+The [D2SE 1.13c installation package](https://github.com/threehundredtwentyone/d2gl/releases/tag/latest)
+includes the filter as an optional DLL. After a successful release on
+`master`, a separate job asks the D2GL fork to refresh the ZIP. If that
+request fails, the filter release is still available. Renew the
+`D2GL_DISPATCH_TOKEN` Actions secret if necessary, then rerun the failed
+job. It only needs Actions write access to `threehundredtwentyone/d2gl`.
+
 | Setup | What to expect |
 | --- | --- |
 | D2GL with HD text | In `Filtered` and `All`, hovering the stash, an inventory item or an enemy still shows its name, description or health bar. Styled drops use HD text inside the game's clickable label area. |
