@@ -373,7 +373,12 @@ Show
 
 ### Stats
 
-Stats are expressions that evaluate to true or false. i.e `"All Resists > 0 and "Life" > 0` would match items with both all resists and life. A list of keywords that can be used in stats expressions can be found here. [Stats](doc/ENG/Stats.md), [Skills](doc/ENG/Skills.md). These keywords must be quoted `"`.
+Use double quotes around the keywords listed in [Stats](doc/ENG/Stats.md) and [Skills](doc/ENG/Skills.md).
+The following condition matches items with positive fire, cold, lightning and poison resistance and a bonus to life.
+
+```text
+Stats "All Resist" > 0 and "Life" > 0
+```
 
 | Functions | Description |
 |-|-|

@@ -16,7 +16,9 @@ Replace the setting with the following line to hear hidden drops only at ping le
 PlayHiddenDrops "Ping Level" >= 4
 ```
 
-After `/reload`, compare the same kind of hidden drop at `/pl 3` and `/pl 4`. At level 3 the drop is silent. At level 4 the original sound plays. The game applies each level change to subsequent drops immediately. Both `/pl` and `/pinglevel` save the level in `d2lootfilter.ini`, so restore your preferred value after testing. Chat rules that use the ping level also see that change.
+After `/reload`, compare the same kind of hidden drop at `/pl 3` and `/pl 4`. At level 3 the drop is silent. At level 4 the original sound plays. The change applies immediately to subsequent drops and chat rules that use the ping level.
+
+On supported 1.13c clients, `/pl` and `/pinglevel` save the level for the current character in [`d2lootfilter.state`](../../README.md#character-settings). The `PingLevel` setting in `d2lootfilter.ini` supplies the default until the character has a saved value. Restore your preferred level after testing.
 
 | Value after `PlayHiddenDrops` | When hidden drops make a sound |
 |---|---|
