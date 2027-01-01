@@ -1,6 +1,6 @@
 name: Build Branch
 
-on: 
+on:
   workflow_dispatch:
   push:
     branches:
@@ -10,12 +10,12 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-    - name: Setup MSBuild.exe
-      uses: microsoft/setup-msbuild@v1.0.2
     - uses: actions/checkout@master
-    - name: MSBuild
-      run: msbuild /t:d2lootfilter:Rebuild /p:Configuration=Release /property:Platform=x86 d2lootfilter.sln
+    - name: Build Win32 DLL and run regression tests
+      shell: cmd
+      run: call tests\run.cmd
     - name: Release
+      if: success() && github.ref == 'refs/heads/master'
       uses: marvinpinto/action-automatic-releases@v1.2.1
       with:
         repo_token: "${{ secrets.GITHUB_TOKEN }}"

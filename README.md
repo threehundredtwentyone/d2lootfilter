@@ -673,19 +673,30 @@ The filter has a few in-game commands for changing settings.
 
 ### Build and test
 
-Use Windows with the MSVC v145 C++ toolset, x86 build tools and the Windows SDK.
-From a Visual Studio Developer Command Prompt at the repository root, build
-the Win32 DLL without copying it to a game directory.
+Install Visual Studio 18 or later (IDE or Build Tools) on Windows with the
+MSVC v145 x86/x64 C++ tools and the Windows SDK. From the repository root,
+run the same build and regression tests as GitHub Actions.
+
+```bat
+tests\run.cmd
+```
+
+The script uses `vswhere.exe` from the Visual Studio Installer or `PATH` to
+find the C++ tools, including custom installation paths. It builds
+`Release\d2lootfilter.dll` with the game directory copy disabled. The tests
+simulate game calls and use files under `Release\tests`. To check your own
+filter as well, pass its absolute path, e.g. `tests\run.cmd "C:\My Filters\item.filter"`.
+See the [test guide](Testanleitung.md) for live gameplay checks.
+
+On `master`, GitHub Actions publishes the DLL from that build only after all
+restart scenarios and regression tests pass. A build or test failure leaves
+the previous release in place and skips the D2SE package refresh.
+
+To build just the DLL locally, run this in a Visual Studio Developer Command Prompt.
 
 ```bat
 msbuild d2lootfilter.vcxproj /t:Rebuild /p:Configuration=Release /p:Platform=Win32 /p:PostBuildEventUseInBuild=false
 ```
-
-The DLL is written to `Release\d2lootfilter.dll`. With Visual Studio 18
-Build Tools installed in the default location, run `tests\run.cmd` to build
-and run the regression suite. Pass an absolute filter path to check a custom
-file as well. The tests use simulated game calls and files under
-`Release\tests`. Check the [test guide](Testanleitung.md) for live gameplay.
 
 ### Credits
 
