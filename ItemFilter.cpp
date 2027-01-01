@@ -587,14 +587,16 @@ static void SyncGroundLabels() {
 // On 1.13c the world tooltip is drawn before the list of ground labels.
 // The list normally clears both tooltip and selection on a label miss.
 // Preserve the current world target during a toggle, never a previous frame's.
-static BOOL __stdcall KeepHoverTooltip() {
+static BOOL HasTooltipTarget(bool allowHud) {
 	if (labelMode == LabelMode::Off) return FALSE;
 	// The inventory has already drawn its tooltip when the ground-label pass
 	// finishes. Preserve it on every frame without dereferencing the UI item.
 	if (D2CLIENT_GetHoverItem && *D2CLIENT_GetHoverItem) return TRUE;
 	using GetTarget = Unit* (__stdcall*)();
 	const auto* target = reinterpret_cast<GetTarget>(D2CLIENT_fpGroundHoverUnit)();
-	if (!target) return FALSE;
+	// Skill buttons have no world target. Allow them only while drawing a
+	// plain frame, never when deciding whether to retain a world selection.
+	if (!target) return allowHud;
 	switch (target->dwUnitType) {
 	case UnitType::OBJECT:
 	case UnitType::TILE:
@@ -604,6 +606,10 @@ static BOOL __stdcall KeepHoverTooltip() {
 	default:
 		return FALSE;
 	}
+}
+
+static BOOL __stdcall KeepHoverTooltip() {
+	return HasTooltipTarget(false);
 }
 
 // Reproduce the client's label-hit test. The inserted call adds one return
@@ -1405,9 +1411,9 @@ namespace D2GLCompat {
 		BOOL* flag = nullptr;
 		BOOL saved = FALSE;
 	public:
-		FrameScope() {
+		explicit FrameScope(bool allowHud) {
 			if (labelMode != LabelMode::Off && D2CLIENT_ShowItems && *D2CLIENT_ShowItems &&
-				HDText() && (PanelOpen() || KeepHoverTooltip())) {
+				HDText() && (PanelOpen() || HasTooltipTarget(allowHud))) {
 				flag = D2CLIENT_ShowItems;
 				saved = *flag;
 				*flag = FALSE;
@@ -1417,14 +1423,14 @@ namespace D2GLCompat {
 	};
 
 	void __fastcall DrawFrame(const wchar_t* text, int x, int y, uint32_t color, uint32_t centered) {
-		FrameScope scope;
+		FrameScope scope(/*allowHud=*/true);
 		originalFrame(text, x, y, color, centered);
 	}
 
 	// D2Win #10070 calls #10085 internally and then stores the unit's
 	// health value. This bypasses the client's plain frame import.
 	void __fastcall DrawHealthFrame(const wchar_t* text, int x, int y, uint32_t color, uint32_t centered, uint32_t hp) {
-		FrameScope scope;
+		FrameScope scope(/*allowHud=*/false);
 		originalHealthFrame(text, x, y, color, centered, hp);
 	}
 

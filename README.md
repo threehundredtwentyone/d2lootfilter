@@ -26,7 +26,7 @@ and filter vendor offers. See the [German test guide](Testanleitung.md) for in-g
 * Show or hide items by type, rarity, sockets, stats, character level and difficulty.
 * Switch profiles in game. Use `Include` to share rules across profiles. An invalid reload keeps the last working filter active.
 * On supported 1.13c clients, cycle through **Off → Filtered → All** with the game's Show Items key. Each character keeps a separate profile, filter level, ping level and display mode.
-* Keep object names, inventory tooltips and monster health bars visible with persistent ground labels and [D2GL HD text](#d2gl-compatibility) on 1.13c.
+* Keep object names, inventory and skill tooltips, and monster health bars visible with persistent ground labels and [D2GL HD text](#d2gl-compatibility) on 1.13c.
 * Highlight shop offers by merchant, purchase price or available gold on 1.13c. Preview Larzuk sockets and the projected crafted item level in tooltips.
 * Show supplies when you have room for them and display the remaining capacity of stacks, tomes and belt columns.
 * Customize item names, descriptions, borders, background colors and minimap icons.
@@ -526,7 +526,7 @@ job. It only needs Actions write access to `threehundredtwentyone/d2gl`.
 
 | Setup | What to expect |
 | --- | --- |
-| D2GL with HD text | In `Filtered` and `All`, hovering the stash, an inventory item or an enemy still shows its name, description or health bar. Styled drops use HD text inside the game's clickable label area. |
+| D2GL with HD text | In `Filtered` and `All`, hover over either skill button on the bottom bar to see its description. Stash names, inventory tooltips and enemy health bars remain visible. Styled drops use HD text inside the game's clickable label area. |
 | D2GL with HD text turned off | The game draws the labels. Switching window modes with **Alt + Enter** preserves the selected display mode with either HD text setting. |
 | No D2GL | The existing rendering and keyboard handling stay in place. No graphics plug-ins are required. |
 

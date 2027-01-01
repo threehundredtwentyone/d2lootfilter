@@ -671,7 +671,33 @@ static void testAltCycle() {
     frame(FALSE);
     panel = 0;
     worldTarget = nullptr;
-    frame(TRUE);
+    // HUD skill tips have no world target. Keep the health/selection paths
+    // unchanged and restore Show Items immediately after each plain draw.
+    auto skillTip = [&](BOOL expected) {
+        for (int x : {310, 758}) {
+            frameFlag = -1;
+            D2GLCompat::DrawFrame(L"Skill\nLevel 1", x, 550, 0, 1);
+            assert(frameFlag == expected && labels == TRUE);
+        }
+        assert(!keepSelection(FALSE));
+        frameFlag = -1;
+        D2GLCompat::DrawHealthFrame(L"monster", 534, 32, 4, 0, 67);
+        assert(frameFlag == TRUE && labels == TRUE);
+    };
+    skillTip(FALSE); // Filtered
+    tap();
+    expect(true, true);
+    skillTip(FALSE); // All
+    mockHD = FALSE;
+    skillTip(TRUE);
+    mockHD = TRUE;
+    tap();
+    expect(false, false);
+    labels = TRUE; // native Show Items while the toggle is Off
+    skillTip(TRUE);
+    labels = FALSE;
+    tap();
+    expect(true, false);
     D2GLCompat::originalFrame = nullptr;
     D2GLCompat::originalHealthFrame = nullptr;
     STYLESTRUCT style{WS_OVERLAPPEDWINDOW, 0};
