@@ -30,6 +30,7 @@ and filter vendor offers. See the [German test guide](Testanleitung.md) for in-g
 * Highlight shop offers by merchant, purchase price or available gold on 1.13c. Preview Larzuk sockets and the projected crafted item level in tooltips.
 * Show supplies when you have room for them and display the remaining capacity of stacks, tomes and belt columns.
 * Customize item names, descriptions, borders, background colors and minimap icons.
+* Add [inventory borders](#inventory-borders) to items in your backpack, vendor stock, stash and Horadric Cube. Choose the outline and background colors separately.
 * Set chat notifications by ping level. On 1.13c, choose separately whether hidden items make a drop sound. Hidden drops keep their normal sounds by default.
 * Reload rules in game with `/reload`. The plugin reports parsing errors in game and writes them to `d2lootfilter-errors.log` when the game directory is writable.
 
@@ -409,10 +410,42 @@ for backpack totals. All four placeholders work in either action.
 | SetDescription `<Value>` | Sets the description for an item.  Use `{Description}` to preserve the original tooltip or text from an earlier matching block with `Continue`. |
 | SetBackgroundColor `<Value>` | Fills the ground label behind the item name. Use a color name or hexadecimal palette index. |
 | SetInventoryColor `<Value>` | Colors the item's inventory cell. Use a color name or hexadecimal palette index. |
-| SetBorderColor `<Value>` | Outlines the ground label. Use a color name or hexadecimal palette index. Inventory borders are unsupported. |
+| SetInventoryBorderColor `<Value>` | Draws a one-pixel outline around the whole item in the inventory, vendor stock, stash or cube. Use a color name or hexadecimal palette index. |
+| SetBorderColor `<Value>` | Outlines the ground label. Use a color name or hexadecimal palette index. |
 | ChatNotify `<Boolean>` | Notify when the item drops in chat. True or False |
 | MinimapIcon `<Value>` | Sets the color of the item on your minimap when on the ground. Value is a pallette index color. |
 | Weight `<Expression>` | Add's a "Weight" to an item. Let's you filter items based on combination of stats. (i.e. `Weight "Barbarian +%d to Warcries" * 100` would make a Warcry weapon w/ +3 warcry's have a weight of 300 while a +2 would have 200). All weights are added together and then can be filtered on w/ `HasWeight` |
+
+#### Inventory borders
+
+`SetInventoryBorderColor` draws a single outline around the entire item,
+even when it occupies several slots. The line is one pixel wide at the
+game's internal resolution. Use a color name such as `Red` or a palette
+index from `0x00` to `0xFF`. Existing filters keep their current appearance.
+
+The following rules give healing potions a red outline and mana potions a
+blue outline. Place them before the first matching rule that stops processing.
+`Continue` lets later rules apply their usual names and visibility settings.
+To show the outlines only in shops, change both `Location` lines to
+`Location Vendor`.
+
+```text
+Show
+    Class Healing Potion
+    Location Inventory, Vendor, Stash, Cube
+    SetInventoryBorderColor Red
+    Continue
+
+Show
+    Class Mana Potion
+    Location Inventory, Vendor, Stash, Cube
+    SetInventoryBorderColor Blue
+    Continue
+```
+
+Add `SetInventoryColor` to change the background too. `SetBorderColor`
+controls the ground label independently. Save the filter and enter
+`/reload` in game to apply changes.
 
 ### Styles
 
@@ -535,9 +568,10 @@ job. It only needs Actions write access to `threehundredtwentyone/d2gl`.
 | D2GL with HD text turned off | The game draws the labels. Switching window modes with **Alt + Enter** preserves the selected display mode with either HD text setting. |
 | No D2GL | The existing rendering and keyboard handling stay in place. No graphics plug-ins are required. |
 
-Ground labels and inventory cells have separate styles. For example, this rule
-gives healing potions a red label with a yellow outline and a red inventory
-cell. Place it before any rule that already finishes processing those potions.
+[Inventory borders](#inventory-borders) work with D2GL and DirectDraw.
+This example gives healing potions a yellow outline on the ground and
+a white outline around a red inventory cell. Place it before any rule
+that already finishes processing those potions.
 
 ```text
 Show
@@ -546,6 +580,7 @@ Show
     SetBackgroundColor Red
     SetBorderColor Yellow
     SetInventoryColor Red
+    SetInventoryBorderColor White
 ```
 
 **Tested in single player** with D2SE, LoD 1.13c and PlugY 10.00.

@@ -841,7 +841,8 @@ static void testWorkflow() {
     int before = errors;
     for (auto bad : {"", "# empty", "Include missing.filter", "Include parts/../bad.filter", "Show typo",
                      "Hide\n Stats @", "Show\n Code MissingCode", "Show\n SetStyle Missing",
-                     "Show\n SetBorderColor 0x100", "Style X\nStyle X\nHide",
+                     "Show\n SetBorderColor 0x100", "Show\n SetInventoryBorderColor 0x100",
+                     "Show\n SetInventoryBorderColor NotAColor", "Style X\nStyle X\nHide",
                      "Style A\n SetStyle B\nStyle B\n SetStyle A\nShow",
                      "Show\nInclude parts/style.filter\n Continue", "Show\n ChatNotify Unknown"}) {
         std::ofstream("profiles/bad.filter") << bad << "\n";
@@ -1557,6 +1558,64 @@ static void testDifficultyNames() {
     std::wcout << L"Runeword flag checks passed" << std::endl;
 }
 
+static void testInventoryBorder() {
+    live = &item;
+    auto& data = *item.pItemData;
+    item.eItemAnimMode = ItemAnimationMode::INVENTORY;
+    data.nInvPage = InventoryPage::INVENTORY;
+    std::ofstream("item.filter") <<
+        "Style Potion\n SetInventoryBorderColor Red\n"
+        "Show\n Location Inventory\n SetStyle Potion\n SetBorderColor Yellow\n"
+        "Show\n Location Vendor\n SetInventoryBorderColor 0xFF\n SetInventoryColor Purple\n"
+        "Show\n Location Stash\n SetInventoryBorderColor Black\n"
+        "Show\n Location Cube\n SetInventoryBorderColor Blue\n";
+    assert(ItemFilter::ReloadFilter());
+    static int outline;
+    static RECT bounds;
+    static int afterFill;
+    auto oldRect = D2GFX_DrawRect;
+    D2GFX_DrawRect = [](RECT* rect, uint8_t color) {
+        assert(draws == afterFill && outline == -1);
+        bounds = *rect;
+        outline = color;
+    };
+    auto check = [](int expected, int fill = 0xEA, int original = 0xEA, Unit* target = &item) {
+        afterFill = draws + 1;
+        outline = -1;
+        ItemFilter::DrawInventoryItemRect(target, 100, 50, 158, 137, original, DrawMode::TRANS_50);
+        assert(draws == afterFill && palette == fill && outline == expected);
+        if (outline != -1) assert(bounds.left == 101 && bounds.top == 51 && bounds.right == 157 && bounds.bottom == 136);
+    };
+    for (bool hd : {false, true}) {
+        D2GLCompat::query = hd ? configQuery : nullptr;
+        check(0x0A);
+        assert(ITEM_ACTIONS.at(99).nBorderPaletteIndex == 0x0C);
+        data.nInvPage = InventoryPage::STASH;
+        check(0);
+        data.nInvPage = InventoryPage::CUBE;
+        check(0x97);
+        data.nInvPage = InventoryPage::INVENTORY;
+        data.dwItemFlags = ItemFlags::INSTORE;
+        check(0xFF, 0x9B, 0x8A);
+        check(0xFF, 0x76, 0x76);
+        data.dwItemFlags = 0;
+        item.eItemAnimMode = ItemAnimationMode::CURSOR;
+        check(-1);
+        item.eItemAnimMode = ItemAnimationMode::INVENTORY;
+        check(0x0A);
+        check(-1, 0xEA, 0xEA, reinterpret_cast<Unit*>(13));
+        live = nullptr;
+        check(-1);
+        live = &item;
+    }
+    D2GLCompat::query = nullptr;
+    std::ofstream("item.filter") << "Show\n SetInventoryColor Purple\n SetBorderColor Yellow\n";
+    assert(ItemFilter::ReloadFilter());
+    check(-1, 0x9B);
+    D2GFX_DrawRect = oldRect;
+    std::wcout << L"Inventory, stash, cube and vendor borders passed" << std::endl;
+}
+
 static void testProperties() {
     D2CLIENT_LabelKeys = {};
     D2CLIENT_GetPlayerUnit = getPlayer;
@@ -1679,6 +1738,7 @@ static void testProperties() {
     assert(!ItemFilter::ReloadFilter() && lastError.find(L"Inventroy") != lastError.npos);
     assert(label() == L"Craft 91");
     std::wcout << L"Item properties, live locations, Larzuk caps and crafting level changes passed" << std::endl;
+    testInventoryBorder();
 }
 
 // run.cmd launches a fresh process for every step in an isolated directory.

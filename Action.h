@@ -34,6 +34,7 @@ struct ActionResult {
 
 	bool bInvBackgroundPaletteIndexSet = false;
 	uint8_t nInvBackgroundPaletteIndex = 0;
+	std::optional<uint8_t> inventoryBorder;
 
 	bool bChatAlert = false;
 
@@ -54,7 +55,7 @@ enum class ActionType : uint8_t {
 	NONE, SHOW, HIDE, CONTINUE, SET_STYLE, SET_NAME,
 	SET_DESCRIPTION, SET_BG_COLOR, SET_INVENTORY_COLOR,
 	SET_BORDER_COLOR, CHAT_NOTIFY, PLAY_ALERT, MINIMAP_ICON,
-	WEIGHT
+	WEIGHT, SET_INVENTORY_BORDER_COLOR
 };
 
 class Action {
@@ -147,6 +148,14 @@ public:
 	static std::unique_ptr<Action> MakeInstance(std::wstring_view value = {}) { return std::make_unique<SetInventoryColorAction>(value); }
 };
 
+class SetInventoryBorderColorAction : public PaletteIndexAction {
+public:
+	SetInventoryBorderColorAction(std::wstring_view value) : PaletteIndexAction(value, ActionType::SET_INVENTORY_BORDER_COLOR) {}
+	void SetResult(ActionResult& action, Unit* pItem) const override;
+
+	static std::unique_ptr<Action> MakeInstance(std::wstring_view value) { return std::make_unique<SetInventoryBorderColorAction>(value); }
+};
+
 class SetBorderColorAction : public PaletteIndexAction {
 public:
 	SetBorderColorAction(std::wstring_view value = {}) : PaletteIndexAction(value, ActionType::SET_BORDER_COLOR) {};
@@ -203,6 +212,7 @@ public:
 			{ L"SetDescription",		SetDescriptionAction::MakeInstance },
 			{ L"SetBackgroundColor",	SetBackgroundColorAction::MakeInstance },
 			{ L"SetInventoryColor",		SetInventoryColorAction::MakeInstance },
+			{ L"SetInventoryBorderColor", SetInventoryBorderColorAction::MakeInstance },
 			{ L"SetBorderColor",		SetBorderColorAction::MakeInstance },
 			{ L"ChatNotify",			ChatNotifyAction::MakeInstance },
 			{ L"PlayAlert",				PlayAlertAction::MakeInstance },

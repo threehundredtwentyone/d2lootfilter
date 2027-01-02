@@ -238,6 +238,10 @@ void SetInventoryColorAction::SetResult(ActionResult& action, Unit* pItem) const
 	action.nInvBackgroundPaletteIndex = m_PaletteIndex;
 }
 
+void SetInventoryBorderColorAction::SetResult(ActionResult& action, Unit*) const {
+	action.inventoryBorder = m_PaletteIndex;
+}
+
 void SetBorderColorAction::SetResult(ActionResult& action, Unit* pItem) const {
 	action.bBorderPaletteIndexSet = true;
 	action.nBorderPaletteIndex = m_PaletteIndex;

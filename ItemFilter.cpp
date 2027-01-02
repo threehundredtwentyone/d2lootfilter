@@ -1328,6 +1328,9 @@ void __stdcall ItemFilter::DrawDebugInfo(Unit* pItem, uint32_t nXStart, uint32_t
 	if (actions->bInvBackgroundPaletteIndexSet) {
 		lines.push_back(std::format(L"Inventory Color: {}{:#04x}", TEXT_WHITE, actions->nInvBackgroundPaletteIndex));
 	}
+	if (actions->inventoryBorder) {
+		lines.push_back(std::format(L"Inventory Border Color: {}{:#04x}", TEXT_WHITE, *actions->inventoryBorder));
+	}
 	lines.push_back(std::format(L"Weight: {}{}", TEXT_WHITE, actions->nWeight));
 
 	auto width = 0;
@@ -1510,14 +1513,22 @@ namespace D2GLCompat {
 }
 
 void __stdcall ItemFilter::DrawInventoryItemRect(Unit* pItem, uint32_t nXStart, uint32_t nYStart, uint32_t nXEnd, uint32_t nYEnd, uint8_t nPaletteIndex, DrawMode eDrawMode) {
-	//0x08: red, 0xea: blue, 0x76: green.
-	if ((nPaletteIndex == 0xEA || nPaletteIndex == 0x8A)
-		&& IsTrackedItem(pItem)
-		&& HasCurrentDisplayActions(pItem)) {
-		nPaletteIndex = ITEM_ACTIONS[pItem->dwUnitId].bInvBackgroundPaletteIndexSet ? ITEM_ACTIONS[pItem->dwUnitId].nInvBackgroundPaletteIndex : nPaletteIndex;
+	std::optional<uint8_t> border;
+	if (IsTrackedItem(pItem) && HasCurrentDisplayActions(pItem)) {
+		const auto& action = ITEM_ACTIONS.at(pItem->dwUnitId);
+		// Preserve the client's red and green placement feedback.
+		if ((nPaletteIndex == 0xEA || nPaletteIndex == 0x8A) && action.bInvBackgroundPaletteIndexSet)
+			nPaletteIndex = action.nInvBackgroundPaletteIndex;
+		if (pItem->eItemAnimMode == ItemAnimationMode::INVENTORY)
+			border = action.inventoryBorder;
 	}
-	//call original
 	D2GFX_DrawSolidRectEx(nXStart, nYStart, nXEnd, nYEnd, nPaletteIndex, eDrawMode);
+	// The client supplies one rectangle for the complete item, including multi-slot items.
+	if (border && D2GFX_DrawRect && nXEnd > nXStart + 2 && nYEnd > nYStart + 2) {
+		RECT rect{ static_cast<LONG>(nXStart + 1), static_cast<LONG>(nYStart + 1),
+			static_cast<LONG>(nXEnd - 1), static_cast<LONG>(nYEnd - 1) };
+		D2GFX_DrawRect(&rect, *border);
+	}
 }
 
 //returns result of nodraw flag shift
